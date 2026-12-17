@@ -56,7 +56,7 @@ final class AssetDuplicateTest extends QaWebTestCase
     {
         $em = $this->service(EntityManagerInterface::class);
         $roles = new RoleFactory($em);
-        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $role = $roles->createRole(self::EDITOR_ROLE);
         foreach (['admin.asset.read', 'admin.asset.create', 'admin.asset.update', 'admin.asset.delete'] as $permission) {
             $roles->grantPermission($role, $permission);

@@ -212,7 +212,7 @@ final class AssetFolderTreeTest extends QaWebTestCase
         foreach (['admin.asset.read', 'admin.asset.create', 'admin.asset.update', 'admin.asset.delete'] as $permission) {
             $roles->grantPermission($role, $permission);
         }
-        (new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class)))
+        (new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class)))
             ->createUser(self::EDITOR_EMAIL, 'QA Asset Tree Editor', roles: [$role]);
 
         return $this->loginAs(self::EDITOR_EMAIL);

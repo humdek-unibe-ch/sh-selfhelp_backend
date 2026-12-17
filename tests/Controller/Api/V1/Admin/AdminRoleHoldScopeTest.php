@@ -73,7 +73,8 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $groupG = $groups->createGroup('qa_role_hold_g');
@@ -290,7 +291,8 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $readOnly = $roles->createRole('qa_role_hold_readonly');
         $roles->grantPermission($readOnly, 'admin.access');
@@ -315,7 +317,8 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $noPermsRight = $roles->createRole('qa_role_hold_no_perms_right');

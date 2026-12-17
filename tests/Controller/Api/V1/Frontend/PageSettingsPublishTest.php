@@ -73,7 +73,7 @@ final class PageSettingsPublishTest extends QaWebTestCase
 
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/admin/pages/%d/sections/restore-from-version/%d', (int) $page->getId(), $v1),
+            sprintf('/cms-api/v1/admin/pages/%d/sections/restore-from-version/%d',  (int) $page->getId(), $v1),
             null,
             $admin
         ));
@@ -128,7 +128,7 @@ final class PageSettingsPublishTest extends QaWebTestCase
     private function publish(Page $page, string $admin): int
     {
         $data = $this->assertEnvelopeSuccess(
-            $this->jsonRequest('POST', sprintf('/cms-api/v1/admin/pages/%d/versions/publish', (int) $page->getId()), [], $admin),
+            $this->jsonRequest('POST', sprintf('/cms-api/v1/admin/pages/%d/versions/publish',  (int) $page->getId()), [], $admin),
             Response::HTTP_CREATED
         );
         self::assertIsInt($data['version_id'] ?? null);
@@ -140,7 +140,7 @@ final class PageSettingsPublishTest extends QaWebTestCase
     {
         $data = $this->assertEnvelopeSuccess($this->jsonRequest(
             'GET',
-            sprintf('/cms-api/v1/admin/pages/%d/versions/has-changes', (int) $page->getId()),
+            sprintf('/cms-api/v1/admin/pages/%d/versions/has-changes',  (int) $page->getId()),
             null,
             $admin
         ));

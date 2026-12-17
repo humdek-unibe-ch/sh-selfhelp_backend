@@ -56,7 +56,8 @@ final class FormRecordVersionTest extends QaWebTestCase
         $token = $this->loginAsQaUser();
 
         $created = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'one'));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         self::assertSame(1, $created['version'] ?? null, 'A new record starts at version 1.');
 
         $updated = $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, 'two', 1));
@@ -69,7 +70,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         self::assertSame('stale_version', $conflict['reason'] ?? null);
         self::assertSame(1, $conflict['expected_version'] ?? null);
         self::assertSame(2, $conflict['current_version'] ?? null);
-        self::assertSame($recordId, $conflict['record_id'] ?? null);
+        self::assertSame($recordIdPublic, $conflict['record_id'] ?? null);
         self::assertSame('two', $this->cellValue($recordId), 'The refused edit wrote nothing.');
         self::assertSame(2, $this->versionOf($recordId));
 
@@ -105,7 +106,8 @@ final class FormRecordVersionTest extends QaWebTestCase
         [$page, $form] = $this->world('qa_ver_actor');
         $token = $this->loginAsQaUser();
         $created = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'first'));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $row = $this->em->getConnection()->fetchAssociative(
             'SELECT r.id_users, u.email, src.lookup_code AS source FROM revisions r'
@@ -124,7 +126,8 @@ final class FormRecordVersionTest extends QaWebTestCase
         [$page, $form] = $this->world('qa_ver_multipart');
         $token = $this->loginAsQaUser();
         $created = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'one'));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, 'two', 1));
 
         $stale = $this->multipartUpdate($token, $page, $form, $recordId, 'lost edit', '1');
@@ -145,7 +148,8 @@ final class FormRecordVersionTest extends QaWebTestCase
     {
         [$page, $form, $delete] = $this->world('qa_ver_delete_unversioned');
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'keep me'))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'keep me'))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $envelope = $this->delete($token, $page, $delete, $recordId, null);
 
@@ -176,17 +180,18 @@ final class FormRecordVersionTest extends QaWebTestCase
     {
         [$page, $form, $delete] = $this->world('qa_ver_malformed');
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'original'))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'original'))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $update = $this->jsonRequest('PUT', self::UPDATE, [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['qa_answer' => 'changed'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $version,
         ], $token);
         $deletion = $this->jsonRequest('DELETE', self::DELETE, [
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $delete->getId(),
             'expected_version' => $version,
@@ -225,7 +230,8 @@ final class FormRecordVersionTest extends QaWebTestCase
     {
         [$page, $form] = $this->world('qa_ver_multipart_malformed');
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'original'))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'original'))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $envelope = $this->multipartUpdate($token, $page, $form, $recordId, 'changed', $version);
 
@@ -248,7 +254,7 @@ final class FormRecordVersionTest extends QaWebTestCase
                 'page_id' => (string) $page->getId(),
                 'section_id' => (string) $section->getId(),
                 'qa_answer' => $value,
-                'update_based_on' => json_encode(['record_id' => $recordId], JSON_THROW_ON_ERROR),
+                'update_based_on' => json_encode(['record_id' => $this->recordToken($recordId)], JSON_THROW_ON_ERROR),
                 'expected_version' => $expectedVersion,
             ],
             [],
@@ -273,7 +279,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         // The delete trigger is bound to the form's table, which exists after the first save.
         $token = $this->loginAsQaUser();
         $seed = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'seed'));
-        self::assertIsInt($seed['record_id'] ?? null);
+        $this->publicRecordId($seed['record_id'] ?? null);
         $tableId = self::coerceInt($this->em->getConnection()->fetchOne('SELECT id FROM data_tables WHERE name = :n', ['n' => (string) $form->getId()]));
         $this->pages->setSectionField($delete, 'data_table', (string) $tableId);
 
@@ -301,7 +307,7 @@ final class FormRecordVersionTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => $value],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
         ];
         if ($expectedVersion !== null) {
             $body['expected_version'] = $expectedVersion;
@@ -316,7 +322,7 @@ final class FormRecordVersionTest extends QaWebTestCase
     private function delete(string $token, Page $page, Section $section, int $recordId, ?int $expectedVersion): array
     {
         $body = [
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
         ];

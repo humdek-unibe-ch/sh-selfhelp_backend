@@ -56,7 +56,7 @@ final class FormListOneRecordTest extends QaWebTestCase
         $this->publish($world['page']);
         $payload = $this->assertEnvelopeSuccess($this->jsonRequest(
             'GET',
-            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-one/' . $recordId),
+            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-one/' . $this->recordToken($recordId)),
             null,
             null,
         ));
@@ -66,7 +66,7 @@ final class FormListOneRecordTest extends QaWebTestCase
         self::assertSame('record', $this->at($state, 'list')['view_mode']);
         $rows = $this->listOf($state, 'rows');
         self::assertCount(1, $rows);
-        self::assertSame($recordId, $rows[0]['record_id']);
+        self::assertSame($this->recordToken($recordId), $this->publicRecordId($rows[0]['record_id'] ?? null));
         self::assertSame(1, $this->at($state, 'pagination')['total']);
 
         $text = $this->firstTemplateText($this->listOf($rows[0], 'sections'));
@@ -118,18 +118,40 @@ final class FormListOneRecordTest extends QaWebTestCase
 
         $this->publish($world['page']);
         $token = $case === 'other_owner' ? $this->loginAsQaUser() : null;
-        $query = $target > 0
-            ? 'language_id=2&route%5Brecord_id%5D=' . $target
+        $pathRecord = $case === 'zero'
+            ? \App\Service\Core\PublicId::generate()
+            : ($target > 0 ? $this->recordToken($target) : (string) $target);
+        $query = $case === 'zero' || $target > 0
+            ? 'language_id=2&route%5Brecord_id%5D=' . $pathRecord
             : 'language_id=2';
-        $data = $this->assertEnvelopeSuccess($this->state($world['page'], $world['view'], $query, $token));
+        if ($case === 'zero') {
+            $missing = $this->state($world['page'], $world['view'], $query, $token);
+            self::assertSame(404, $missing['status'] ?? null, json_encode($missing, JSON_THROW_ON_ERROR));
+            self::assertSame('record_not_found', $missing['error'] ?? null);
+        } else {
+            $data = $this->assertEnvelopeSuccess($this->state($world['page'], $world['view'], $query, $token));
+            self::assertSame([], $this->listOf($data, 'rows'));
+            self::assertSame(0, $this->at($data, 'pagination')['total']);
+        }
 
-        self::assertSame([], $this->listOf($data, 'rows'));
-        self::assertSame(0, $this->at($data, 'pagination')['total']);
+        if ($case === 'zero') {
+            $missingPage = $this->assertEnvelopeSuccess($this->jsonRequest(
+                'GET',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-orm-' . str_replace('_', '-', $case) . '/' . $pathRecord),
+                null,
+                $token,
+            ));
+            $section = $this->sectionOf($missingPage, (int) $world['view']->getId());
+            self::assertSame(404, $this->at($section, 'list_error')['status'] ?? null);
+            self::assertSame('Record not found', $this->at($section, 'list_error')['message'] ?? null);
+
+            return;
+        }
 
         // The page itself still opens (200) and shows no record.
         $payload = $this->assertEnvelopeSuccess($this->jsonRequest(
             'GET',
-            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-orm-' . str_replace('_', '-', $case) . '/' . $target),
+            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-orm-' . str_replace('_', '-', $case) . '/' . $pathRecord),
             null,
             $token,
         ));
@@ -169,7 +191,8 @@ final class FormListOneRecordTest extends QaWebTestCase
             'shot.txt',
             "file body\n",
         ));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         if ($case === 'deleted') {
             $this->db->executeStatement(
@@ -212,7 +235,7 @@ final class FormListOneRecordTest extends QaWebTestCase
             $this->publish($world['page']);
             $data = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
-                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-oru-' . $via . '/' . $first) . '&' . $noise,
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-oru-' . $via . '/' . $this->recordToken($first)) . '&' . $noise,
                 null,
                 null,
             ));
@@ -221,13 +244,13 @@ final class FormListOneRecordTest extends QaWebTestCase
             $state = $this->assertEnvelopeSuccess($this->state(
                 $world['page'],
                 $world['view'],
-                'language_id=2&route%5Brecord_id%5D=' . $first . '&' . $noise,
+                'language_id=2&route%5Brecord_id%5D=' . $this->recordToken($first) . '&' . $noise,
             ));
         }
 
         $rows = $this->listOf($state, 'rows');
         self::assertCount(1, $rows);
-        self::assertSame($first, $rows[0]['record_id']);
+        self::assertSame($this->recordToken($first), $this->publicRecordId($rows[0]['record_id'] ?? null));
     }
 
     /**
@@ -265,7 +288,7 @@ final class FormListOneRecordTest extends QaWebTestCase
         ] as $name => $content) {
             $this->pages->setSectionField($view, $name, $content);
         }
-        $this->routeFor($page, '/' . $pathSlug . '/{record_id}', ['record_id' => '\\d+']);
+        $this->routeFor($page, '/' . $pathSlug . '/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $this->recordTemplate($view, $prefix);
         $text = $this->em->getRepository(Section::class)->findOneBy(['name' => $prefix . '_text']);
         self::assertInstanceOf(Section::class, $text);
@@ -326,7 +349,7 @@ final class FormListOneRecordTest extends QaWebTestCase
         ] as $name => $content) {
             $this->pages->setSectionField($view, $name, $content);
         }
-        $this->routeFor($page, '/' . $pathSlug . '/{record_id}', ['record_id' => '\\d+']);
+        $this->routeFor($page, '/' . $pathSlug . '/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $this->pages->invalidatePageScopedCaches();
 
         return [
@@ -367,7 +390,7 @@ final class FormListOneRecordTest extends QaWebTestCase
         $query = ['page_id' => (string) $page->getId(), 'index' => '0'] + $extraQuery;
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/records/%d/files/%s', $list->getId(), $record, $field),
+            sprintf('/cms-api/v1/lists/%d/records/%s/files/%s', $list->getId(), $this->recordToken($record), $field),
             $query,
             [],
             $token === null ? [] : ['HTTP_Authorization' => 'Bearer ' . $token],

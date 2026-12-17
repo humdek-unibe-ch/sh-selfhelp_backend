@@ -62,7 +62,7 @@ final class AssetManagingRolesTest extends QaWebTestCase
 
         $em = $this->entityManager();
         $roles = new RoleFactory($em);
-        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
 
         $creator = $roles->createRole(self::CREATOR_ROLE);
         $reader = $roles->createRole(self::READER_ROLE);

@@ -85,7 +85,7 @@ final class PageResolvePublicPathTest extends QaWebTestCase
             self::assertStringContainsString('no-store', $cacheControl, 'Preview resolve must be no-store.');
             self::assertStringContainsString('noindex', (string) $response->headers->get('X-Robots-Tag'));
         } finally {
-            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $pageId), null, $admin);
+            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d',  $pageId), null, $admin);
         }
     }
 }

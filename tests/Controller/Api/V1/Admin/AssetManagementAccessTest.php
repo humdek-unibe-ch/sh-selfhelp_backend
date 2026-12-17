@@ -45,7 +45,7 @@ final class AssetManagementAccessTest extends QaWebTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
         self::assertInstanceOf(EntityManagerInterface::class, $em);
         $roles = new RoleFactory($em);
-        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
 
         $ownerRole = $roles->createRole('qa_asset_owner_role');
         $otherRole = $roles->createRole('qa_asset_other_role');

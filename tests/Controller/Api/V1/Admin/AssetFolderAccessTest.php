@@ -46,7 +46,7 @@ final class AssetFolderAccessTest extends QaWebTestCase
 
         $em = $this->service(EntityManagerInterface::class);
         $roles = new RoleFactory($em);
-        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $editorRole = $roles->createRole(self::EDITOR_ROLE);
         $peerRole = $roles->createRole(self::PEER_ROLE);
         foreach (self::ASSET_PERMISSIONS as $permission) {

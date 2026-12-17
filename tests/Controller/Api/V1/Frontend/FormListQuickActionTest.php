@@ -54,7 +54,7 @@ final class FormListQuickActionTest extends QaWebTestCase
 
         $data = $this->assertEnvelopeSuccess($this->act($token, $page, $list, $mine, 'done', 1));
 
-        self::assertSame(['record_id' => $mine, 'version' => 2, 'action' => 'done'], $data);
+        self::assertSame(['record_id' => $this->recordToken($mine), 'version' => 2, 'action' => 'done'], $data);
         self::assertSame('done', $this->cell($mine, 'status'));
         self::assertSame('Mine', $this->cell($mine, 'title'), 'Only the column the author assigned changes.');
         self::assertSame(1, $this->jobsOf($watcher), 'The table\'s own action runs once, as it does for an edit.');
@@ -207,7 +207,7 @@ final class FormListQuickActionTest extends QaWebTestCase
 
         $envelope = $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $mine . '/actions/done',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($mine) . '/actions/done',
             ['page_id' => (int) $page->getId()],
             $token,
         );
@@ -230,7 +230,7 @@ final class FormListQuickActionTest extends QaWebTestCase
 
         $envelope = $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $mine . '/actions/done',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($mine) . '/actions/done',
             $extra + ['page_id' => (int) $page->getId(), 'expected_version' => 1],
             $token,
         );
@@ -315,7 +315,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     {
         return $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/actions/' . $action,
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/actions/' . $action,
             ['page_id' => (int) $page->getId(), 'expected_version' => $expectedVersion],
             $token,
         );

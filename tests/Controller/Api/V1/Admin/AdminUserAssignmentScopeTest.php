@@ -68,7 +68,8 @@ final class AdminUserAssignmentScopeTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $inGroup = $groups->createGroup('qa_scope_in');

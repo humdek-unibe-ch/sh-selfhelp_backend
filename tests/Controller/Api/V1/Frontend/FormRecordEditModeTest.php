@@ -75,6 +75,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->grants = new RoleDataAccessFactory(
             $this->em,
@@ -93,7 +94,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
 
         $envelope = $this->updateRecord($token, $page, $section, $recordId, 'updated value');
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertSame($recordId, $data['record_id'] ?? null, 'The addressed record must be updated in place.');
+        self::assertSame($this->recordToken($recordId), $data['record_id'] ?? null, 'The addressed record must be updated in place.');
 
         // Public side effect: still exactly one row in the form's data table
         // (updated, not duplicated), owned by the original author.
@@ -150,7 +151,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
             'collaboratively edited'
         );
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertSame($recordId, $data['record_id'] ?? null);
+        self::assertSame($this->recordToken($recordId), $data['record_id'] ?? null);
 
         // Ownership must NOT transfer to the editing user.
         $rows = $this->tableRows($section);
@@ -174,7 +175,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
 
         $envelope = $this->updateRecord($this->loginAsQaAdmin(), $page, $section, $recordId, 'admin edited');
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertSame($recordId, $data['record_id'] ?? null, 'Admins edit any record (CMS-in-CMS mode).');
+        self::assertSame($this->recordToken($recordId), $data['record_id'] ?? null, 'Admins edit any record (CMS-in-CMS mode).');
     }
 
     // -- Helpers ---------------------------------------------------------------
@@ -204,9 +205,9 @@ final class FormRecordEditModeTest extends QaWebTestCase
             'form_data' => ['qa_answer' => $value],
         ], $token);
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertIsInt($data['record_id'] ?? null);
+        $this->publicRecordId($data['record_id'] ?? null);
 
-        return $data['record_id'];
+        return $this->internalRecordId($this->publicRecordId($data['record_id'] ?? null));
     }
 
     /**
@@ -219,7 +220,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => $value],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => self::coerceInt($this->em->getConnection()->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId])),
         ], $token);
     }
@@ -241,7 +242,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
         $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => (string) $section->getId()]);
         self::assertInstanceOf(DataTable::class, $table, 'The form submission must have created its data table.');
 
-        return $this->em->getRepository(DataRow::class)->findBy(['dataTable' => $table]);
+        return array_values($this->em->getRepository(DataRow::class)->findBy(['dataTable' => $table]));
     }
 
     private function tableId(Section $section): int

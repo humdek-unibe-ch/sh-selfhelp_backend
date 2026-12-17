@@ -94,7 +94,8 @@ final class FormListWriteValidationTest extends QaWebTestCase
             'title' => 'Fits', 'seats' => '4', 'status' => 'done', 'contact' => 'a@b.test',
         ]));
 
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         self::assertSame('done', $this->cell($recordId, $keys['status']));
         self::assertSame('4', $this->cell($recordId, $keys['seats']));
         self::assertSame(1, $this->footprint($tableId, $watchers)['jobs'], 'The same request that is refused above would have scheduled it.');
@@ -165,7 +166,8 @@ final class FormListWriteValidationTest extends QaWebTestCase
     {
         [$page, $list, $tableId, $form, $keys, $watchers] = $this->world('qa_lwv_restore', [], ['show_history' => '1']);
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'seats' => '3', 'status' => 'open']))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'seats' => '3', 'status' => 'open']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, ['title' => 'Second', 'status' => 'done'], 1));
 
         // The author narrows the form: "open" is not an option any more.
@@ -193,7 +195,8 @@ final class FormListWriteValidationTest extends QaWebTestCase
         [$page, $list, $tableId, $form, $keys, $watchers] = $this->world('qa_lwv_restore_required', [], ['show_history' => '1']);
         $token = $this->loginAsQaUser();
         // Version 1 has no status, version 2 has one: restoring version 1 would remove it.
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First']))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, ['status' => 'done'], 1));
 
         $this->setField($keys['status'], 'is_required', '1');
@@ -211,7 +214,8 @@ final class FormListWriteValidationTest extends QaWebTestCase
     {
         [$page, $list, $tableId, $form, $keys, $watchers] = $this->world('qa_lwv_restore_ok', [], ['show_history' => '1']);
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'status' => 'open']))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'status' => 'open']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, ['title' => 'Second', 'status' => 'done'], 1));
         $jobs = $this->footprint($tableId, $watchers)['jobs'];
 
@@ -243,10 +247,11 @@ final class FormListWriteValidationTest extends QaWebTestCase
     {
         [$page, $list, $tableId, $form, $keys, $watchers] = $this->world('qa_lwv_restore_version', [], ['show_history' => '1']);
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'status' => 'open']))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'status' => 'open']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, ['title' => 'Second', 'status' => 'done'], 1));
         $before = $this->footprint($tableId, $watchers);
-        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/restore';
+        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/restore';
 
         $refused = $this->jsonRequest('POST', $url, $extra + ['page_id' => (int) $page->getId(), 'version' => 1], $token);
         $preview = $this->jsonRequest('POST', $url, ['page_id' => (int) $page->getId(), 'version' => 1, 'dry_run' => true], $token);
@@ -316,7 +321,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
         $fields = [
             'page_id' => (string) $page->getId(),
             'section_id' => (string) $form->getId(),
-            'update_based_on' => json_encode(['record_id' => $recordId], JSON_THROW_ON_ERROR),
+            'update_based_on' => json_encode(['record_id' => $this->recordToken($recordId)], JSON_THROW_ON_ERROR),
             'title' => 'Changed',
         ] + ($version === null ? [] : ['expected_version' => $version]);
         $this->client->request(
@@ -431,7 +436,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => $formData,
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $version,
         ], $token);
     }
@@ -443,7 +448,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
     {
         return $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/actions/' . $action,
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/actions/' . $action,
             ['page_id' => (int) $page->getId(), 'expected_version' => $version],
             $token,
         );
@@ -456,7 +461,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
     {
         return $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/restore',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/restore',
             ['page_id' => (int) $page->getId(), 'version' => $version, 'expected_version' => $expected],
             $token,
         );

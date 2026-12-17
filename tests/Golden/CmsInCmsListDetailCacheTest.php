@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Golden;
 
+use App\Service\Core\PublicId;
 use App\Tests\Support\ExampleBundleTestPaths;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\Group;
@@ -124,19 +125,20 @@ final class CmsInCmsListDetailCacheTest extends QaWebTestCase
     }
 
     /**
-     * @return list<int>
+     * @return list<string>
      */
     private function extractRecordIds(string $body): array
     {
         // The resolve body is raw JSON, so `/` appears escaped (`\/`): match
-        // hydrated detail links (`\/team-members\/34`) or raw record_id fields.
-        if (preg_match_all('#(?:\\\\?/team-members\\\\?/|record_id"\s*:\s*"?)(\d+)#', $body, $matches) === false) {
+        // hydrated detail links (`\/team-members\/<uuid>`) or raw record_id fields.
+        $pattern = '#(?:\\\\?/team-members\\\\?/|record_id"\s*:\s*"?)(' . PublicId::PATTERN . ')#';
+        if (preg_match_all($pattern, $body, $matches) === false) {
             return [];
         }
 
         $ids = [];
         foreach ($matches[1] as $raw) {
-            $ids[(int) $raw] = true;
+            $ids[$raw] = true;
         }
 
         return array_keys($ids);

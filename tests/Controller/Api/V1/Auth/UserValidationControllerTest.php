@@ -13,64 +13,67 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Lookup;
 use App\Entity\User;
 use App\Service\Core\LookupService;
+use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * Coverage for the public account-validation flow
  * ({@see \App\Controller\Api\V1\Auth\UserValidationController}):
- *   - GET  /validate/{user_id}/{token}            (check token before form)
- *   - POST /validate/{user_id}/{token}/complete   (set password/name)
- *
- * Both endpoints compare the route token against `user.token`. The seeded QA
- * personas have a NULL token, so the success path sets a deterministic token
- * in-test on qa.guest (rolled back by DAMA). completeValidation schedules a
- * welcome-email ScheduledJob through the null mailer — no real outbound. The
- * tests assert the envelope, the public account state (unblocked, token
- * cleared, password reset, name set) and the negative paths (wrong token,
- * unknown user, schema violation).
+ *   - GET  /validate/{token}
+ *   - POST /validate/{token}/complete
  */
 #[Group('security')]
 final class UserValidationControllerTest extends QaWebTestCase
 {
-    /**
-     * Fixed (never random) tokens written onto the persona under test. The
-     * route requirement is `[a-f0-9]{32}`, so both must be 32 lowercase hex
-     * chars (WRONG_TOKEN matches the pattern but not the stored value, so it
-     * reaches the controller and is rejected as invalid rather than 404ing).
-     */
     private const TOKEN = 'abcdef0123456789abcdef0123456789';
     private const WRONG_TOKEN = '0123456789abcdef0123456789abcdef';
 
-    public function testValidateTokenAcceptsTheCorrectToken(): void
+    public function testTheMailedTokenValidates(): void
     {
-        $userId = $this->seedTokenOnGuest();
+        $this->client->disableReboot();
+        $token = $this->registerAndReadMailedToken('qa_public_id_validate@tpfwb.test');
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $token);
 
-        $data = $this->assertEnvelopeSuccess(
-            $this->jsonRequest('GET', $this->validateUri($userId, self::TOKEN), null, null)
+        $this->assertEnvelopeSuccess(
+            $this->jsonRequest('GET', '/cms-api/v1/validate/' . $token, null, null)
         );
 
-        self::assertSame($userId, $data['user_id']);
+        $this->em()->clear();
+        $user = $this->em()->getRepository(User::class)->findOneBy(['email' => 'qa_public_id_validate@tpfwb.test']);
+        self::assertInstanceOf(User::class, $user);
+        self::assertNotNull($user->getActivatedAt());
+    }
+
+    public function testAnUnknownTokenIs404(): void
+    {
+        $envelope = $this->jsonRequest('GET', '/cms-api/v1/validate/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', null, null);
+        $this->assertEnvelope404($envelope);
+        self::assertSame('validation_token_invalid', $envelope['error'] ?? null);
+    }
+
+    public function testValidateTokenAcceptsTheCorrectToken(): void
+    {
+        $this->seedTokenOnGuest();
+
+        $data = $this->assertEnvelopeSuccess(
+            $this->jsonRequest('GET', $this->validateUri(self::TOKEN), null, null)
+        );
+
         self::assertSame(QaBaselineFixture::QA_GUEST_EMAIL, $data['email']);
         self::assertTrue($data['token_valid']);
     }
 
     public function testValidateTokenRejectsAWrongToken(): void
     {
-        $userId = $this->seedTokenOnGuest();
+        $this->seedTokenOnGuest();
 
-        $this->assertEnvelope400(
-            $this->jsonRequest('GET', $this->validateUri($userId, self::WRONG_TOKEN), null, null)
-        );
-    }
-
-    public function testValidateTokenReturns404ForUnknownUser(): void
-    {
-        $this->assertEnvelope404(
-            $this->jsonRequest('GET', $this->validateUri(2147483646, self::TOKEN), null, null)
-        );
+        $envelope = $this->jsonRequest('GET', $this->validateUri(self::WRONG_TOKEN), null, null);
+        $this->assertEnvelope404($envelope);
+        self::assertSame('validation_token_invalid', $envelope['error'] ?? null);
     }
 
     public function testCompleteValidationActivatesTheAccount(): void
@@ -80,7 +83,7 @@ final class UserValidationControllerTest extends QaWebTestCase
         $newName = 'QA Validated Guest';
 
         $data = $this->assertEnvelopeSuccess(
-            $this->jsonRequest('POST', $this->validateUri($userId, self::TOKEN) . '/complete', [
+            $this->jsonRequest('POST', $this->validateUri(self::TOKEN) . '/complete', [
                 'password' => $newPassword,
                 'name' => $newName,
             ], null)
@@ -89,13 +92,13 @@ final class UserValidationControllerTest extends QaWebTestCase
         self::assertSame($userId, $data['user_id']);
         self::assertSame($newName, $data['name']);
 
-        // Public account state after activation.
         $this->em()->clear();
         $user = $this->em()->getRepository(User::class)->find($userId);
         self::assertInstanceOf(User::class, $user);
         self::assertNull($user->getToken(), 'Validation must consume (null) the token.');
         self::assertFalse($user->isBlocked(), 'Validated account must be unblocked.');
         self::assertSame($newName, $user->getName());
+        self::assertNotNull($user->getActivatedAt());
         self::assertTrue(
             $this->hasher()->isPasswordValid($user, $newPassword),
             'The new password must verify after validation.'
@@ -104,45 +107,38 @@ final class UserValidationControllerTest extends QaWebTestCase
 
     public function testCompleteValidationRejectsWrongToken(): void
     {
-        $userId = $this->seedTokenOnGuest();
+        $this->seedTokenOnGuest();
 
-        $this->assertEnvelope400(
-            $this->jsonRequest('POST', $this->validateUri($userId, self::WRONG_TOKEN) . '/complete', [
-                'password' => 'QaValidatedPassw0rd!2026',
-                'name' => 'QA Validated Guest',
-            ], null)
-        );
+        $envelope = $this->jsonRequest('POST', $this->validateUri(self::WRONG_TOKEN) . '/complete', [
+            'password' => 'QaValidatedPassw0rd!2026',
+            'name' => 'QA Validated Guest',
+        ], null);
+        $this->assertEnvelope404($envelope);
+        self::assertSame('validation_token_invalid', $envelope['error'] ?? null);
     }
 
     public function testCompleteValidationRejectsMissingPassword(): void
     {
-        $userId = $this->seedTokenOnGuest();
+        $this->seedTokenOnGuest();
 
-        // `password` is required by requests/auth/complete_validation.
         $this->assertEnvelope400(
-            $this->jsonRequest('POST', $this->validateUri($userId, self::TOKEN) . '/complete', [
+            $this->jsonRequest('POST', $this->validateUri(self::TOKEN) . '/complete', [
                 'name' => 'QA Validated Guest',
             ], null)
         );
     }
 
-    private function validateUri(int $userId, string $token): string
+    private function validateUri(string $token): string
     {
-        return sprintf('/cms-api/v1/validate/%d/%s', $userId, $token);
+        return '/cms-api/v1/validate/' . $token;
     }
 
-    /**
-     * Write the fixed QA token onto qa.guest and return the user id. DAMA
-     * rolls the write back after the test.
-     */
     private function seedTokenOnGuest(): int
     {
         $em = $this->em();
         $guest = $em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_GUEST_EMAIL]);
         self::assertInstanceOf(User::class, $guest);
-        $guest->setToken(self::TOKEN);
-        // Seeded personas are ACTIVE; completeValidation() refuses to re-validate
-        // an active account, so seed the realistic invited pre-validation state.
+        $guest->setToken(hash('sha256', self::TOKEN));
         $invited = $em->getRepository(Lookup::class)->findOneBy([
             'typeCode' => LookupService::USER_STATUS,
             'lookupCode' => LookupService::USER_STATUS_INVITED,
@@ -152,6 +148,59 @@ final class UserValidationControllerTest extends QaWebTestCase
         $em->flush();
 
         return (int) $guest->getId();
+    }
+
+    private function registerAndReadMailedToken(string $email): string
+    {
+        $admin = $this->loginAsQaAdmin();
+        $group = (new GroupFactory($this->em()))->createGroup('qa_public_id_validate_group');
+        $generated = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/registration-codes/generate', [
+            'count' => 1,
+            'group_ids' => [(int) $group->getId()],
+        ], $admin), 201);
+        $codes = $generated['codes'] ?? null;
+        self::assertIsArray($codes);
+        $first = $codes[0] ?? null;
+        self::assertIsArray($first);
+        $code = $first['code'] ?? null;
+        self::assertIsString($code);
+
+        $registerPageId = $this->em()->getConnection()->fetchOne("SELECT id FROM pages WHERE keyword = 'register' LIMIT 1");
+        self::assertTrue(is_numeric($registerPageId), 'The seeded register page must exist.');
+
+        $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/auth/register', [
+            'page_id' => (int) $registerPageId,
+            'email' => $email,
+            'code' => $code,
+        ]), 201);
+
+        $link = $this->mailedValidationLink($email);
+        self::assertMatchesRegularExpression('#/validate/[a-f0-9]{32}$#', $link);
+        $token = substr($link, (int) strrpos($link, '/') + 1);
+        self::assertSame(32, strlen($token));
+
+        return $token;
+    }
+
+    private function mailedValidationLink(string $email): string
+    {
+        $messages = self::getMailerMessages();
+        self::assertNotEmpty($messages, 'Registration must send a validation email.');
+        foreach (array_reverse($messages) as $message) {
+            if (!$message instanceof Email) {
+                continue;
+            }
+            $to = $message->getTo();
+            if ($to === [] || strcasecmp($to[0]->getAddress(), $email) !== 0) {
+                continue;
+            }
+            $body = (string) ($message->getHtmlBody() ?: $message->getTextBody() ?: '');
+            if (preg_match('#https?://[^"\s]+/validate/[a-f0-9]{32}#', $body, $match) === 1) {
+                return $match[0];
+            }
+        }
+
+        self::fail('The mailed validation link was not found.');
     }
 
     private function em(): EntityManagerInterface

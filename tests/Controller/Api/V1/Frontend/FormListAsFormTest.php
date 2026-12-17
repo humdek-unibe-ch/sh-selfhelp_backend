@@ -46,7 +46,8 @@ final class FormListAsFormTest extends QaWebTestCase
             'section_id' => (int) $list->getId(),
             'form_data' => ['title' => 'Hello', 'note' => 'World'],
         ], $token));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         self::assertGreaterThan(0, $recordId);
 
         $tableName = self::coerceString($this->db->fetchOne(
@@ -64,7 +65,7 @@ final class FormListAsFormTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $list->getId(),
             'form_data' => ['title' => 'Updated', 'note' => 'World'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $version,
         ], $token));
 
@@ -83,7 +84,7 @@ final class FormListAsFormTest extends QaWebTestCase
         $this->assertEnvelopeSuccess($this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $list->getId(),
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'expected_version' => $version,
         ], $token));
         $afterDelete = $this->assertEnvelopeSuccess($this->state($page, $list, '', $token));
@@ -105,7 +106,7 @@ final class FormListAsFormTest extends QaWebTestCase
         $envelope = $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $list->getId(),
-            'record_id' => $foreignId,
+            'record_id' => $this->recordToken($foreignId),
             'expected_version' => 1,
         ], $other);
         // Another owner looks like not found.
@@ -145,7 +146,7 @@ final class FormListAsFormTest extends QaWebTestCase
         self::assertInstanceOf(Field::class, $nameField);
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'PUT',
-            sprintf('/cms-api/v1/admin/pages/%d/sections/%d', $page->getId(), $list->getId()),
+            sprintf('/cms-api/v1/admin/pages/%d/sections/%d',  $page->getId(), $list->getId()),
             ['contentFields' => [], 'propertyFields' => [['fieldId' => (int) $nameField->getId(), 'value' => 'Renamed list']]],
             $admin,
         ));
@@ -170,7 +171,7 @@ final class FormListAsFormTest extends QaWebTestCase
             foreach ([(int) $list->getId(), (int) $container->getId()] as $parentId) {
                 $envelope = $this->jsonRequest(
                     'POST',
-                    sprintf('/cms-api/v1/admin/pages/%d/sections/%d/sections/create', $page->getId(), $parentId),
+                    sprintf('/cms-api/v1/admin/pages/%d/sections/%d/sections/create',  $page->getId(), $parentId),
                     ['styleId' => (int) $style->getId(), 'position' => 50, 'name' => 'qa_laf_nest_' . $styleName],
                     $admin,
                 );
@@ -230,10 +231,11 @@ final class FormListAsFormTest extends QaWebTestCase
         self::assertNull($this->at($state, 'list')['form_section_id'] ?? null);
         self::assertCount(3, $this->listOf($state, 'rows'));
 
-        $recordId = self::coerceInt($this->listOf($state, 'rows')[0]['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->listOf($state, 'rows')[0]['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/lists/%d/records/%d/actions/approve', $listB->getId(), $recordId),
+            sprintf('/cms-api/v1/lists/%d/records/%s/actions/approve', $listB->getId(), $this->recordToken($recordId)),
             ['page_id' => (int) $pageB->getId(), 'expected_version' => 1],
             $admin,
         ));
@@ -248,7 +250,7 @@ final class FormListAsFormTest extends QaWebTestCase
         $this->assertEnvelopeSuccess($this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [
             'page_id' => (int) $pageB->getId(),
             'section_id' => (int) $listB->getId(),
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'expected_version' => $version,
         ], $admin));
         self::assertCount(2, $this->listOf($this->assertEnvelopeSuccess($this->state($pageB, $listB, '', $admin)), 'rows'));
@@ -257,7 +259,7 @@ final class FormListAsFormTest extends QaWebTestCase
         self::assertInstanceOf(Field::class, $createField);
         $refused = $this->jsonRequest(
             'PUT',
-            sprintf('/cms-api/v1/admin/pages/%d/sections/%d', $pageB->getId(), $listB->getId()),
+            sprintf('/cms-api/v1/admin/pages/%d/sections/%d',  $pageB->getId(), $listB->getId()),
             ['contentFields' => [], 'propertyFields' => [['fieldId' => (int) $createField->getId(), 'value' => '1']]],
             $admin,
         );
@@ -271,7 +273,7 @@ final class FormListAsFormTest extends QaWebTestCase
         self::assertInstanceOf(Style::class, $textStyle);
         $inputRefused = $this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/admin/pages/%d/sections/%d/sections/create', $pageB->getId(), $listB->getId()),
+            sprintf('/cms-api/v1/admin/pages/%d/sections/%d/sections/create',  $pageB->getId(), $listB->getId()),
             ['styleId' => (int) $textStyle->getId(), 'position' => 10, 'name' => 'qa_laf_b_input'],
             $admin,
         );
@@ -331,17 +333,18 @@ final class FormListAsFormTest extends QaWebTestCase
         self::assertFalse($row['can_view_history'] ?? true, 'Foreign history still needs Allow edit.');
         self::assertContains('approve', is_array($row['quick_actions'] ?? null) ? $row['quick_actions'] : []);
 
-        $recordId = self::coerceInt($row['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($row['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/lists/%d/records/%d/actions/approve', $listB->getId(), $recordId),
+            sprintf('/cms-api/v1/lists/%d/records/%s/actions/approve', $listB->getId(), $this->recordToken($recordId)),
             ['page_id' => (int) $pageB->getId(), 'expected_version' => 1],
             $admin,
         ));
 
         $history = $this->jsonRequest(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/records/%d/history?page_id=%d', $listB->getId(), $recordId, $pageB->getId()),
+            sprintf('/cms-api/v1/lists/%d/records/%s/history?page_id=%d', $listB->getId(), $this->recordToken($recordId), $pageB->getId()),
             null,
             $admin,
         );

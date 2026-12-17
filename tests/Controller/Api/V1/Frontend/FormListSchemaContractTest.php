@@ -71,7 +71,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
         $token = $this->loginAsQaUser();
         $row = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'One', 'status' => 'open']);
 
-        foreach (['', 'list.mode=create', 'list.record=' . $row, 'list.record=' . $row . '&list.mode=edit', 'list.q=On'] as $query) {
+        foreach (['', 'list.mode=create', 'list.record=' . $this->recordToken($row), 'list.record=' . $this->recordToken($row) . '&list.mode=edit', 'list.q=On'] as $query) {
             $this->assertEnvelopeSuccess($this->state($page, $list, $query, $token));
             $this->assertLastResponseMatches('responses/frontend/form_list_state');
         }
@@ -90,18 +90,19 @@ final class FormListSchemaContractTest extends QaWebTestCase
             'form_data' => ['title' => 'Write report', 'status' => 'open'],
         ], $token));
         $this->assertLastResponseMatches('responses/frontend/form_submitted');
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/forms/update', [
             'page_id' => $pageId,
             'section_id' => $formId,
             'form_data' => ['title' => 'Write the report', 'status' => 'open'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token));
         $this->assertLastResponseMatches('responses/frontend/form_updated');
 
-        $base = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId;
+        $base = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId);
 
         $this->assertEnvelopeSuccess($this->jsonRequest('POST', $base . '/actions/done', ['page_id' => $pageId, 'expected_version' => 2], $token));
         $this->assertLastResponseMatches('responses/frontend/form_list_action');
@@ -124,7 +125,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
         $this->assertEnvelopeSuccess($this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [
             'page_id' => $pageId,
             'section_id' => (int) $list->getId(),
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'expected_version' => 4,
         ], $token));
         $this->assertLastResponseMatches('responses/frontend/form_deleted');
@@ -192,7 +193,8 @@ final class FormListSchemaContractTest extends QaWebTestCase
             ['CONTENT_TYPE' => 'multipart/form-data', 'HTTP_Authorization' => 'Bearer ' . $token],
         );
         $created = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $state = $this->assertEnvelopeSuccess($this->state($page, $list, '', $token));
         $values = self::asArray(self::asArray(self::asList($state['rows'] ?? null)[0] ?? null)['values'] ?? null);
@@ -204,7 +206,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
         $table = $this->em->find(DataTable::class, $tableId);
         self::assertNotNull($table);
         $tableName = (string) $table->getName();
-        $base = sprintf('/cms-api/v1/admin/data/tables/%s/records/%d', $tableName, $recordId);
+        $base = sprintf('/cms-api/v1/admin/data/tables/%s/records/%d',  $tableName, $recordId);
 
         $this->assertEnvelopeSuccess($this->jsonRequest('GET', $base . '/history', null, $admin));
         $this->assertLastResponseMatches('responses/admin/data/record_history');
@@ -216,7 +218,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['title' => 'Schema media 2'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token));
 
@@ -235,7 +237,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
     {
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'GET',
-            sprintf('/cms-api/v1/admin/pages/%d/sections/%d', $page->getId(), $section->getId()),
+            sprintf('/cms-api/v1/admin/pages/%d/sections/%d',  $page->getId(), $section->getId()),
             null,
             $token,
         ));

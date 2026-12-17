@@ -73,6 +73,7 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
             $em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->actions = new ActionFactory($em);
 

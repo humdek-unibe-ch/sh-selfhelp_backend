@@ -109,7 +109,8 @@ final class FormFileEditTest extends QaWebTestCase
         $uploads = $this->uploadsOf((int) $form->getId());
         $token = $this->loginAsQaUser();
         $created = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'first.txt', self::FIRST));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
 
         return [
             'page' => $page,
@@ -130,7 +131,7 @@ final class FormFileEditTest extends QaWebTestCase
      */
     private function update(array $w, array $fields, ?array $file): array
     {
-        $fields['update_based_on'] = json_encode(['record_id' => $w['record']], JSON_THROW_ON_ERROR);
+        $fields['update_based_on'] = json_encode(['record_id' => $this->recordToken($w['record'])], JSON_THROW_ON_ERROR);
         $fields['expected_version'] = (string) $this->versionOf($w['record']);
         $uploads = [];
         if ($file !== null) {
@@ -191,7 +192,7 @@ final class FormFileEditTest extends QaWebTestCase
     {
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/records/%d/versions/%d/files/%s', $w['list']->getId(), $w['record'], $version, $w['doc']),
+            sprintf('/cms-api/v1/lists/%d/records/%s/versions/%d/files/%s', $w['list']->getId(), $this->recordToken($w['record']), $version, $w['doc']),
             ['page_id' => (string) $w['page']->getId(), 'index' => '0'],
             [],
             ['HTTP_Authorization' => 'Bearer ' . $w['token']],

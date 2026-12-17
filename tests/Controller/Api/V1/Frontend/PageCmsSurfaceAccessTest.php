@@ -96,7 +96,7 @@ final class PageCmsSurfaceAccessTest extends QaWebTestCase
             self::assertSame(self::KEYWORD, $adminKeywordPage['keyword'] ?? null);
             self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         } finally {
-            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $pageId), null, $admin);
+            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d',  $pageId), null, $admin);
         }
     }
 }

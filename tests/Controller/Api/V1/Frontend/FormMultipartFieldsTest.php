@@ -112,7 +112,7 @@ final class FormMultipartFieldsTest extends QaWebTestCase
                 ],
                 'qa_attachment' => new \stdClass(),
             ],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token);
         $this->assertEnvelopeSuccess($updated);
@@ -160,7 +160,8 @@ final class FormMultipartFieldsTest extends QaWebTestCase
             ['HTTP_Authorization' => 'Bearer ' . $token],
         );
         $data = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $paths = $this->em->getConnection()->fetchFirstColumn(
             'SELECT value FROM data_cells WHERE id_data_rows = :id AND value LIKE :prefix',

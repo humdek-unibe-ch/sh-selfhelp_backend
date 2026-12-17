@@ -55,6 +55,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->grants = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
     }
@@ -301,10 +302,11 @@ final class FormListHistoricalFileTest extends QaWebTestCase
 
         $token = $this->loginAsQaUser();
         $created = $this->assertEnvelopeSuccess($this->save($token, 'POST', $page, $form, ['title' => 'Report'], 'first.txt', self::FIRST));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
         $this->assertEnvelopeSuccess($this->save($token, 'PUT', $page, $form, [
             'title' => 'Report, second edition',
-            'update_based_on' => json_encode(['record_id' => $record], JSON_THROW_ON_ERROR),
+            'update_based_on' => json_encode(['record_id' => $this->recordToken($record)], JSON_THROW_ON_ERROR),
             'expected_version' => '1',
         ], 'second.txt', self::SECOND));
         self::assertSame(2, self::coerceInt($this->db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $record])));
@@ -370,7 +372,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
     {
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/records/%d/versions/%d/files/%s', $list->getId(), $record, $version, $field),
+            sprintf('/cms-api/v1/lists/%d/records/%s/versions/%d/files/%s', $list->getId(), $this->recordToken($record), $version, $field),
             ['page_id' => (string) $page->getId()] + $query,
             [],
             $token === null ? [] : ['HTTP_Authorization' => 'Bearer ' . $token],

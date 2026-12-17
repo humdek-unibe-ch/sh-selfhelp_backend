@@ -29,7 +29,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Entering a record on behalf of a participant (contract C6): a form write may carry `on_behalf_of_user_id`, JSON or
+ * Entering a record on behalf of a participant (contract C6): a form write may carry `on_behalf_of`, JSON or
  * multipart. It is accepted only when the form allows it (`allow_on_behalf`), the signed-in person holds the right
  * `form.on_behalf` and manages the participant (update on one of their groups; the superuser manages everyone). Then
  * the participant owns the record, the revision names the person as the actor with the kind `on_behalf`, the files
@@ -63,7 +63,8 @@ final class FormOnBehalfTest extends QaWebTestCase
         $token = $this->tokenOf($world['interviewer']);
 
         $data = $this->assertEnvelopeSuccess($this->submit($token, $world, 'entered for them', $world['inside']));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         self::assertSame((int) $world['inside']->getId(), $this->ownerOf($recordId), 'The participant owns the record.');
         self::assertSame('entered for them', $this->cellValue($recordId, $world['key']));
@@ -83,7 +84,8 @@ final class FormOnBehalfTest extends QaWebTestCase
         $uploads = $this->freshUploadsOf((int) $world['form']->getId());
 
         $data = $this->assertEnvelopeSuccess($this->submitMultipart($token, $world, 'with a file', $world['inside']));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         self::assertSame((int) $world['inside']->getId(), $this->ownerOf($recordId));
         $stored = $this->filesIn($uploads);
@@ -109,7 +111,8 @@ final class FormOnBehalfTest extends QaWebTestCase
         $action = (new ActionFactory($this->em))->createImmediateEmailAction((string) $world['form']->getId());
 
         $data = $this->assertEnvelopeSuccess($this->submit($token, $world, 'for them', $world['inside']));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $jobs = $this->db->fetchAllAssociative(
             'SELECT id_users, id_subject_users FROM scheduled_jobs WHERE id_actions = :action AND id_data_rows = :row',
@@ -128,7 +131,8 @@ final class FormOnBehalfTest extends QaWebTestCase
         $token = $this->tokenOf($world['interviewer']);
 
         $data = $this->assertEnvelopeSuccess($this->submit($token, $world, 'mine', $world['interviewer']));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         self::assertSame((int) $world['interviewer']->getId(), $this->ownerOf($recordId));
         $revision = $this->revisionsOf($recordId)[0] ?? null;
@@ -229,7 +233,7 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => $page,
             'section_id' => $section,
             'form_data' => ['qa_answer' => 'x', 'id_users' => $participant],
-            'on_behalf_of_user_id' => $participant,
+            'on_behalf_of' => $world['inside']->getPublicId(),
         ], $token);
         self::assertSame(400, $inside['status'] ?? null, json_encode($inside, JSON_THROW_ON_ERROR));
 
@@ -239,7 +243,7 @@ final class FormOnBehalfTest extends QaWebTestCase
             'section_id' => (string) $section,
             'qa_answer' => 'x',
             'id_users' => (string) $participant,
-            'on_behalf_of_user_id' => (string) $participant,
+            'on_behalf_of' => $world['inside']->getPublicId(),
         ], [], ['HTTP_Authorization' => 'Bearer ' . $token]);
         $multipart = $this->decode($this->client->getResponse());
         self::assertSame(400, $multipart['status'] ?? null, json_encode($multipart, JSON_THROW_ON_ERROR));
@@ -270,7 +274,7 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (int) $world['page']->getId(),
             'section_id' => (int) $world['form']->getId(),
             'form_data' => ['qa_answer' => 'x'],
-            'on_behalf_of_user_id' => $participant,
+            'on_behalf_of' => $participant,
         ], $token);
 
         self::assertSame(400, $envelope['status'] ?? null, json_encode($envelope, JSON_THROW_ON_ERROR));
@@ -300,7 +304,7 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (string) $world['page']->getId(),
             'section_id' => (string) $world['form']->getId(),
             'qa_answer' => 'x',
-            'on_behalf_of_user_id' => $participant,
+            'on_behalf_of' => $participant,
         ], [], ['HTTP_Authorization' => 'Bearer ' . $token]);
 
         $envelope = $this->decode($this->client->getResponse());
@@ -316,7 +320,7 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (int) $world['page']->getId(),
             'section_id' => (int) $world['form']->getId(),
             'form_data' => ['qa_answer' => 'anonymous'],
-            'on_behalf_of_user_id' => (int) $world['inside']->getId(),
+            'on_behalf_of' => $world['inside']->getPublicId(),
         ]);
 
         self::assertSame(401, $envelope['status'] ?? null, json_encode($envelope, JSON_THROW_ON_ERROR));
@@ -331,7 +335,8 @@ final class FormOnBehalfTest extends QaWebTestCase
         $admin = $this->loginAsQaAdmin();
 
         $data = $this->assertEnvelopeSuccess($this->submit($admin, $world, 'by the administrator', $world['outside']));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         self::assertSame((int) $world['outside']->getId(), $this->ownerOf($recordId));
         $revision = $this->revisionsOf($recordId)[0] ?? null;
         self::assertIsArray($revision);
@@ -341,10 +346,10 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (int) $world['page']->getId(),
             'section_id' => (int) $world['form']->getId(),
             'form_data' => ['qa_answer' => 'nobody'],
-            'on_behalf_of_user_id' => 2000000000,
+            'on_behalf_of' => \App\Service\Core\PublicId::generate(),
         ], $admin);
-        self::assertSame(404, $unknown['status'] ?? null, json_encode($unknown, JSON_THROW_ON_ERROR));
-        self::assertSame('user_not_found', $unknown['error'] ?? null);
+        self::assertSame(400, $unknown['status'] ?? null, json_encode($unknown, JSON_THROW_ON_ERROR));
+        self::assertSame('request_invalid', $unknown['error'] ?? null);
     }
 
     public function testAnIdThatIsNoUserIsNotManagedForEverybodyElse(): void
@@ -356,10 +361,11 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (int) $world['page']->getId(),
             'section_id' => (int) $world['form']->getId(),
             'form_data' => ['qa_answer' => 'nobody'],
-            'on_behalf_of_user_id' => 2000000000,
+            'on_behalf_of' => \App\Service\Core\PublicId::generate(),
         ], $token);
 
-        $this->assertRefused($envelope, 'not_managed');
+        $this->assertEnvelope400($envelope);
+        self::assertSame('request_invalid', $envelope['error'] ?? null);
         $this->assertNothingWritten($world['form']);
     }
 
@@ -369,8 +375,10 @@ final class FormOnBehalfTest extends QaWebTestCase
     {
         $world = $this->world('qa_ob_update');
         $token = $this->tokenOf($world['interviewer']);
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $world, 'first', $world['inside']))['record_id'] ?? null);
-        $own = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $world, 'the interviewer\'s own'))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $world, 'first', $world['inside']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
+        $ownPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $world, 'the interviewer\'s own'))['record_id']);
+        $own = $this->internalRecordId($ownPublic);
 
         // Without naming the participant the interviewer cannot reach the participant's record at all.
         $without = $this->update($token, $world, $recordId, 'sneaky', 1, null);
@@ -407,7 +415,8 @@ final class FormOnBehalfTest extends QaWebTestCase
     {
         $world = $this->world('qa_ob_update_multipart');
         $token = $this->tokenOf($world['interviewer']);
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $world, 'first', $world['inside']))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $world, 'first', $world['inside']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $changed = $this->multipartUpdate($token, $world, $recordId, 'changed by multipart', 1, $world['inside']);
         $data = $this->assertEnvelopeSuccess($changed);
@@ -425,7 +434,8 @@ final class FormOnBehalfTest extends QaWebTestCase
     {
         $world = $this->listWorld('qa_ob_list');
         $token = $this->tokenOf($world['interviewer']);
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->submit($token, $world, 'first', $world['inside']))['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $world, 'first', $world['inside']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         self::assertSame((int) $world['inside']->getId(), $this->ownerOf($recordId));
 
         // The list shows the person's own entries only; on behalf the entries of the participant are the ones it reaches.
@@ -546,7 +556,7 @@ final class FormOnBehalfTest extends QaWebTestCase
         );
         $grants->grantGroupAccess($role, (int) $managed->getId(), $groupBits);
 
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $interviewer = $users->createUser('qa.ob.' . $prefix . '.interviewer@tpfwb.test', 'QA interviewer', [$this->subjectGroup()], [$role]);
         $inside = $users->createUser('qa.ob.' . $prefix . '.inside@tpfwb.test', 'QA inside', [$managed]);
         $outside = $users->createUser('qa.ob.' . $prefix . '.outside@tpfwb.test', 'QA outside', [$elsewhere]);
@@ -571,7 +581,7 @@ final class FormOnBehalfTest extends QaWebTestCase
     {
         $body = ['page_id' => (int) $world['page']->getId(), 'section_id' => (int) $world['form']->getId(), 'form_data' => [$world['input'] => $value]];
         if ($onBehalf !== null) {
-            $body['on_behalf_of_user_id'] = (int) $onBehalf->getId();
+            $body['on_behalf_of'] = $onBehalf->getPublicId();
         }
 
         return $this->jsonRequest('POST', self::SUBMIT, $body, $token);
@@ -594,7 +604,7 @@ final class FormOnBehalfTest extends QaWebTestCase
                 'page_id' => (string) $world['page']->getId(),
                 'section_id' => (string) $world['form']->getId(),
                 $world['input'] => $value,
-                'on_behalf_of_user_id' => (string) $onBehalf->getId(),
+                'on_behalf_of' => $onBehalf->getPublicId(),
             ],
             ['qa_attachment' => new UploadedFile($path, 'qa-attachment.txt', 'text/plain', null, true)],
             ['HTTP_Authorization' => 'Bearer ' . $token],
@@ -613,11 +623,11 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (int) $world['page']->getId(),
             'section_id' => (int) $world['form']->getId(),
             'form_data' => [$world['input'] => $value],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $expectedVersion,
         ];
         if ($onBehalf !== null) {
-            $body['on_behalf_of_user_id'] = (int) $onBehalf->getId();
+            $body['on_behalf_of'] = $onBehalf->getPublicId();
         }
 
         return $this->jsonRequest('PUT', self::UPDATE, $body, $token);
@@ -633,9 +643,9 @@ final class FormOnBehalfTest extends QaWebTestCase
             'page_id' => (string) $world['page']->getId(),
             'section_id' => (string) $world['form']->getId(),
             $world['input'] => $value,
-            'update_based_on' => json_encode(['record_id' => $recordId], JSON_THROW_ON_ERROR),
+            'update_based_on' => json_encode(['record_id' => $this->recordToken($recordId)], JSON_THROW_ON_ERROR),
             'expected_version' => (string) $expectedVersion,
-            'on_behalf_of_user_id' => (string) $onBehalf->getId(),
+            'on_behalf_of' => $onBehalf->getPublicId(),
         ], [], ['CONTENT_TYPE' => 'multipart/form-data', 'HTTP_Authorization' => 'Bearer ' . $token]);
 
         return $this->decode($this->client->getResponse());
@@ -650,13 +660,13 @@ final class FormOnBehalfTest extends QaWebTestCase
     private function delete(string $token, array $world, int $recordId, int $expectedVersion, ?User $onBehalf): array
     {
         $body = [
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'page_id' => (int) $world['page']->getId(),
             'section_id' => (int) $world['form']->getId(),
             'expected_version' => $expectedVersion,
         ];
         if ($onBehalf !== null) {
-            $body['on_behalf_of_user_id'] = (int) $onBehalf->getId();
+            $body['on_behalf_of'] = $onBehalf->getPublicId();
         }
 
         return $this->jsonRequest('DELETE', self::DELETE, $body, $token);

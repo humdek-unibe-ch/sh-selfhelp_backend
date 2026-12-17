@@ -72,6 +72,7 @@ final class FormRecordBindingTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->grants = new RoleDataAccessFactory(
             $this->em,
@@ -130,7 +131,7 @@ final class FormRecordBindingTest extends QaWebTestCase
         $envelope = $this->update($token, $world['pageA'], $world['sectionA'], $record, 'second');
 
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertSame($record, $data['record_id'] ?? null);
+        self::assertSame($this->recordToken($record), $data['record_id'] ?? null);
         self::assertSame('second', $this->cellValue($record, 'qa_answer'));
     }
 
@@ -267,9 +268,9 @@ final class FormRecordBindingTest extends QaWebTestCase
             'form_data' => ['qa_answer' => $value],
         ], $token);
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertIsInt($data['record_id'] ?? null);
+        $publicId = $this->publicRecordId($data['record_id'] ?? null);
 
-        return $data['record_id'];
+        return $this->internalRecordId($publicId);
     }
 
     /**
@@ -283,7 +284,7 @@ final class FormRecordBindingTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => $value],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $this->versionOf($recordId),
         ], $token);
     }
@@ -294,7 +295,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     private function delete(string $token, Page $page, Section $section, int $recordId): array
     {
         return $this->jsonRequest('DELETE', self::DELETE, [
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'expected_version' => $this->versionOf($recordId),

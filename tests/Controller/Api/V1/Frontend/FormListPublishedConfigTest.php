@@ -144,9 +144,9 @@ final class FormListPublishedConfigTest extends QaWebTestCase
     public function testTheConditionsAndTheRouteOfALayoutAreThePublishedOnesAndAPreviewFollowsTheDraft(): void
     {
         [$page, $view] = $this->customDataView('qa_lpc_logic', ['page_size' => '1']);
-        $this->routeFor($page, '/qa-lpc-logic/{record_id}', ['record_id' => '\d+']);
+        $this->routeFor($page, '/qa-lpc-logic/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $card = $this->recordTemplate($view, 'qa_lpc_logic');
-        $this->conditionalText($card, 'qa_lpc_logic_line', 'Published line', '{"==":["{{route.record_id}}","3"]}', 40);
+        $this->conditionalText($card, 'qa_lpc_logic_line', 'Published line', '{"==":["{{route.record_id}}","33333333-3333-4333-8333-333333333333"]}', 40);
         $this->publish($page);
 
         // The author keeps editing: the condition moves to another route value and a section is added.
@@ -154,9 +154,9 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $card = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lpc_logic_card']);
         self::assertInstanceOf(Section::class, $line);
         self::assertInstanceOf(Section::class, $card);
-        $this->pages->setSectionField($line, 'condition', '{"==":["{{route.record_id}}","4"]}');
+        $this->pages->setSectionField($line, 'condition', '{"==":["{{route.record_id}}","44444444-4444-4444-8444-444444444444"]}');
         $this->em->flush();
-        $this->conditionalText($card, 'qa_lpc_logic_draft', 'Draft line', '{"==":["{{route.record_id}}","4"]}', 50);
+        $this->conditionalText($card, 'qa_lpc_logic_draft', 'Draft line', '{"==":["{{route.record_id}}","44444444-4444-4444-8444-444444444444"]}', 50);
         $this->pages->invalidatePageScopedCaches();
 
         $texts = function (string $route, bool $preview) use ($page, $view): array {
@@ -175,10 +175,10 @@ final class FormListPublishedConfigTest extends QaWebTestCase
             return $lines;
         };
 
-        self::assertSame(['Published line'], $texts('3', false), 'A visitor gets the condition that was published.');
-        self::assertSame([], $texts('4', false), 'Neither the moved condition nor the new section of the draft reach a visitor.');
-        self::assertSame([], $texts('3', true), 'A preview follows the draft: the condition now asks for 4.');
-        self::assertSame(['Published line', 'Draft line'], $texts('4', true));
+        self::assertSame(['Published line'], $texts('33333333-3333-4333-8333-333333333333', false), 'A visitor gets the condition that was published.');
+        self::assertSame([], $texts('44444444-4444-4444-8444-444444444444', false), 'Neither the moved condition nor the new section of the draft reach a visitor.');
+        self::assertSame([], $texts('33333333-3333-4333-8333-333333333333', true), 'A preview follows the draft: the condition now asks for 4.');
+        self::assertSame(['Published line', 'Draft line'], $texts('44444444-4444-4444-8444-444444444444', true));
     }
 
     public function testWritesFollowThePublishedSwitchesAndInputsAndAPreviewFollowsTheDraft(): void
@@ -236,10 +236,10 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         self::assertSame(400, $previewNote['status'] ?? null);
         self::assertSame('unknown_field', $this->at($previewNote, 'data')['reason'] ?? null);
         // The history: offered as published, not in the draft.
-        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $editable . '/history?page_id=' . $page->getId();
+        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($editable) . '/history?page_id=' . $page->getId();
         self::assertSame(200, $this->jsonRequest('GET', $url, null, $participant)['status'] ?? null);
         self::assertSame(403, $this->jsonRequest('GET', $url . '&preview=true', null, $participant)['status'] ?? null);
-        $draftHistory = $this->jsonRequest('GET', '/cms-api/v1/lists/' . $list->getId() . '/records/' . $editableInPreview . '/history?page_id=' . $page->getId() . '&preview=true', null, $editor);
+        $draftHistory = $this->jsonRequest('GET', '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($editableInPreview) . '/history?page_id=' . $page->getId() . '&preview=true', null, $editor);
         self::assertSame(403, $draftHistory['status'] ?? null);
         self::assertSame('history_disabled', $this->at($draftHistory, 'data')['reason'] ?? null);
     }
@@ -266,17 +266,17 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $editors = $this->grid->row($tableId, $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL), [$keys['title'] => 'Editors', $keys['status'] => 'open']);
         $url = '/cms-api/v1/lists/' . $list->getId() . '/records/';
 
-        $asPublished = $this->jsonRequest('POST', $url . $mine . '/actions/archive', ['page_id' => (int) $page->getId(), 'expected_version' => 1], $participant);
+        $asPublished = $this->jsonRequest('POST', $url . $this->recordToken($mine) . '/actions/archive', ['page_id' => (int) $page->getId(), 'expected_version' => 1], $participant);
         self::assertSame(404, $asPublished['status'] ?? null, 'An action that only the draft has does not exist for a visitor.');
         self::assertSame('open', $this->cell($mine, $keys['status']));
 
-        self::assertSame(403, $this->jsonRequest('POST', $url . $mine . '/actions/archive', ['page_id' => (int) $page->getId(), 'expected_version' => 1, 'preview' => true], $participant)['status'] ?? null);
+        self::assertSame(403, $this->jsonRequest('POST', $url . $this->recordToken($mine) . '/actions/archive', ['page_id' => (int) $page->getId(), 'expected_version' => 1, 'preview' => true], $participant)['status'] ?? null);
 
-        $inPreview = $this->jsonRequest('POST', $url . $editors . '/actions/archive', ['page_id' => (int) $page->getId(), 'expected_version' => 1, 'preview' => true], $editor);
+        $inPreview = $this->jsonRequest('POST', $url . $this->recordToken($editors) . '/actions/archive', ['page_id' => (int) $page->getId(), 'expected_version' => 1, 'preview' => true], $editor);
         self::assertSame(200, $inPreview['status'] ?? null);
         self::assertSame('archived', $this->cell($editors, $keys['status']));
 
-        $published = $this->jsonRequest('POST', $url . $mine . '/actions/done', ['page_id' => (int) $page->getId(), 'expected_version' => 1], $participant);
+        $published = $this->jsonRequest('POST', $url . $this->recordToken($mine) . '/actions/done', ['page_id' => (int) $page->getId(), 'expected_version' => 1], $participant);
         self::assertSame(200, $published['status'] ?? null, 'The published action works.');
         self::assertSame('done', $this->cell($mine, $keys['status']));
     }
@@ -315,13 +315,13 @@ final class FormListPublishedConfigTest extends QaWebTestCase
             ['GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode((string) $page->getUrl()) . '&preview=true', null],
             ['GET', '/cms-api/v1/lists/' . $listId . '/state?page_id=' . $pageId . '&preview=true', null],
             ['POST', '/cms-api/v1/forms/submit', ['page_id' => $pageId, 'section_id' => $formId, 'form_data' => ['title' => 'Nope'], 'preview' => true]],
-            ['PUT', '/cms-api/v1/forms/update', ['page_id' => $pageId, 'section_id' => $formId, 'form_data' => ['title' => 'Nope'], 'update_based_on' => ['record_id' => $record], 'expected_version' => 1, 'preview' => true]],
-            ['DELETE', '/cms-api/v1/forms/delete', ['page_id' => $pageId, 'section_id' => $listId, 'record_id' => $record, 'expected_version' => 1, 'preview' => true]],
-            ['POST', '/cms-api/v1/lists/' . $listId . '/records/' . $record . '/actions/done', ['page_id' => $pageId, 'expected_version' => 1, 'preview' => true]],
-            ['GET', '/cms-api/v1/lists/' . $listId . '/records/' . $record . '/history?page_id=' . $pageId . '&preview=true', null],
-            ['GET', '/cms-api/v1/lists/' . $listId . '/records/' . $record . '/versions/1?page_id=' . $pageId . '&preview=true', null],
-            ['GET', '/cms-api/v1/lists/' . $listId . '/records/' . $record . '/versions/1/files/' . $titleKey . '?page_id=' . $pageId . '&preview=true', null],
-            ['POST', '/cms-api/v1/lists/' . $listId . '/records/' . $record . '/restore', ['page_id' => $pageId, 'version' => 1, 'expected_version' => 1, 'preview' => true]],
+            ['PUT', '/cms-api/v1/forms/update', ['page_id' => $pageId, 'section_id' => $formId, 'form_data' => ['title' => 'Nope'], 'update_based_on' => ['record_id' => $this->recordToken($record)], 'expected_version' => 1, 'preview' => true]],
+            ['DELETE', '/cms-api/v1/forms/delete', ['page_id' => $pageId, 'section_id' => $listId, 'record_id' => $this->recordToken($record), 'expected_version' => 1, 'preview' => true]],
+            ['POST', '/cms-api/v1/lists/' . $listId . '/records/' . $this->recordToken($record) . '/actions/done', ['page_id' => $pageId, 'expected_version' => 1, 'preview' => true]],
+            ['GET', '/cms-api/v1/lists/' . $listId . '/records/' . $this->recordToken($record) . '/history?page_id=' . $pageId . '&preview=true', null],
+            ['GET', '/cms-api/v1/lists/' . $listId . '/records/' . $this->recordToken($record) . '/versions/1?page_id=' . $pageId . '&preview=true', null],
+            ['GET', '/cms-api/v1/lists/' . $listId . '/records/' . $this->recordToken($record) . '/versions/1/files/' . $titleKey . '?page_id=' . $pageId . '&preview=true', null],
+            ['POST', '/cms-api/v1/lists/' . $listId . '/records/' . $this->recordToken($record) . '/restore', ['page_id' => $pageId, 'version' => 1, 'expected_version' => 1, 'preview' => true]],
         ];
 
         foreach ($paths as [$method, $uri, $body]) {
@@ -460,7 +460,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => $formData,
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $version,
         ] + ($preview ? ['preview' => true] : []), $token);
     }
@@ -471,7 +471,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
     private function delete(string $token, Page $page, Section $list, int $recordId, int $version, bool $preview = false): array
     {
         return $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $list->getId(),
             'expected_version' => $version,

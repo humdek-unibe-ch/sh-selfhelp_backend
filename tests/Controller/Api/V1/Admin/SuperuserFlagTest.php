@@ -11,6 +11,7 @@ namespace App\Tests\Controller\Api\V1\Admin;
 
 use App\Entity\Role;
 use App\Entity\User;
+use App\Service\Core\PublicId;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
@@ -95,7 +96,7 @@ final class SuperuserFlagTest extends QaWebTestCase
         $fake->setIsSuperuser(false);
         $em->persist($fake);
 
-        $user = new User();
+        $user = new User(new \DateTimeImmutable('2027-03-01 10:00:00', new \DateTimeZone('UTC')), PublicId::generate());
         $user->setEmail('qa.fake.admin.' . bin2hex(random_bytes(3)) . '@tpfwb.test');
         $user->setName('Fake Admin');
         $user->setUserName('qa_fake_admin_' . bin2hex(random_bytes(3)));

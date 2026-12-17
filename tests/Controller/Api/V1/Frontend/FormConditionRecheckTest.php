@@ -124,8 +124,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
         $this->grantSubjects($page);
 
         $token = $this->loginAsQaUser();
-        $recordId = $this->assertEnvelopeSuccess($this->submit($token, $page, $form))['record_id'] ?? null;
-        self::assertIsInt($recordId);
+        $recordId = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form))['record_id'] ?? null);
         $this->bindDeleteToFormTable($delete, $form);
 
         // The author now hides both the form and the delete trigger.
@@ -136,19 +135,20 @@ final class FormConditionRecheckTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['qa_answer' => 'changed while hidden'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
         ], $token);
         $this->assertEnvelope403($update);
 
         $deletion = $this->jsonRequest('DELETE', self::DELETE, [
-            'record_id' => $recordId,
+            'record_id' => $this->recordToken($recordId),
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $delete->getId(),
         ], $token);
         $this->assertEnvelope403($deletion);
 
-        self::assertSame('first', $this->cellValue($recordId), 'The hidden form must not be updated.');
-        self::assertFalse($this->isDeleted($recordId), 'The hidden delete trigger must not delete.');
+        $internalId = $this->internalRecordId($recordId);
+        self::assertSame('first', $this->cellValue($internalId), 'The hidden form must not be updated.');
+        self::assertFalse($this->isDeleted($internalId), 'The hidden delete trigger must not delete.');
     }
 
     public function testAVisibleConditionStillAllowsTheWrite(): void
@@ -160,7 +160,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
         $envelope = $this->submit($this->loginAsQaUser(), $page, $form);
 
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertIsInt($data['record_id'] ?? null);
+        $this->publicRecordId($data['record_id'] ?? null);
     }
 
     public function testTheConditionOfThePublishedPageDecidesAndADraftEditChangesNothingUntilItIsPublished(): void
@@ -176,7 +176,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
         $public = $this->submit($participant, $page, $form);
         $preview = $this->submit($editor, $page, $form, preview: true);
 
-        self::assertIsInt($this->assertEnvelopeSuccess($public)['record_id'] ?? null, 'Visitors keep the published, visible form.');
+        $this->publicRecordId($this->assertEnvelopeSuccess($public)['record_id'] ?? null, 'Visitors keep the published, visible form.');
         $this->assertEnvelope403($preview);
         self::assertSame(403, $this->submit($participant, $page, $form, preview: true)['status'] ?? null, 'A participant cannot preview the draft.');
         self::assertSame(1, $this->rowCount($form), 'Only the public write stored a record.');
@@ -197,7 +197,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
 
         $this->assertEnvelope403($public);
         self::assertSame(403, $this->submit($participant, $page, $form, preview: true)['status'] ?? null);
-        self::assertIsInt($this->assertEnvelopeSuccess($preview)['record_id'] ?? null, 'A preview shows what is about to be published.');
+        $this->publicRecordId($this->assertEnvelopeSuccess($preview)['record_id'] ?? null, 'A preview shows what is about to be published.');
         self::assertSame(1, $this->rowCount($form), 'Only the preview write stored a record.');
     }
 
@@ -217,7 +217,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
 
         $this->assertEnvelope403($this->submit($participant, $page, $form));
         self::assertSame(403, $this->submit($participant, $page, $form, preview: true)['status'] ?? null);
-        self::assertIsInt($this->assertEnvelopeSuccess($this->submit($editor, $page, $form, preview: true))['record_id'] ?? null);
+        $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($editor, $page, $form, preview: true))['record_id'] ?? null);
     }
 
     // -- helpers ----------------------------------------------------------------

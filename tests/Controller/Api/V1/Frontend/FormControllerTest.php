@@ -82,12 +82,12 @@ final class FormControllerTest extends QaWebTestCase
         ]);
         $data = $this->assertEnvelopeSuccess($envelope);
 
-        self::assertIsInt($data['record_id'] ?? null);
-        self::assertGreaterThan(0, $data['record_id']);
+        $this->publicRecordId($data['record_id'] ?? null);
+        $this->publicRecordId($data['record_id'] ?? null);
         self::assertFalse($data['user_authenticated'] ?? true, 'Guest submission must report unauthenticated.');
 
         // Public side effect: the row exists, keyed by the section-id data table.
-        $row = $this->em->getRepository(DataRow::class)->find((int) $data['record_id']);
+        $row = $this->em->getRepository(DataRow::class)->findOneBy(['publicId' => $this->publicRecordId($data['record_id'] ?? null)]);
         self::assertNotNull($row, 'A data row must be persisted for the guest submission.');
     }
 
@@ -105,9 +105,9 @@ final class FormControllerTest extends QaWebTestCase
             'form_data' => ['qa_answer' => 'anon owner value'],
         ]);
         $data = $this->assertEnvelopeSuccess($envelope);
-        self::assertIsInt($data['record_id'] ?? null);
+        $this->publicRecordId($data['record_id'] ?? null);
 
-        $row = $this->em->getRepository(DataRow::class)->find((int) $data['record_id']);
+        $row = $this->em->getRepository(DataRow::class)->findOneBy(['publicId' => $this->publicRecordId($data['record_id'] ?? null)]);
         self::assertInstanceOf(DataRow::class, $row);
         self::assertNull($row->getIdUsers(), 'Anonymous submission must store a NULL owner, not user id 1.');
     }
@@ -123,7 +123,8 @@ final class FormControllerTest extends QaWebTestCase
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => 'visitor value'],
         ]));
-        $recordId = self::coerceInt($data['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $revision = $this->em->getConnection()->fetchAssociative(
             "SELECT actor_kind, id_users, id_impersonating_users, id_scheduled_jobs, writer FROM revisions"
@@ -150,8 +151,8 @@ final class FormControllerTest extends QaWebTestCase
         $envelope = $this->decode($this->client->getResponse());
         $data = $this->assertEnvelopeSuccess($envelope);
 
-        self::assertIsInt($data['record_id'] ?? null);
-        self::assertGreaterThan(0, $data['record_id']);
+        $this->publicRecordId($data['record_id'] ?? null);
+        $this->publicRecordId($data['record_id'] ?? null);
     }
 
     public function testGuestSubmitToRestrictedPageIsForbidden(): void
@@ -279,7 +280,7 @@ final class FormControllerTest extends QaWebTestCase
         ], $this->loginAsQaUser());
         $data = $this->assertEnvelopeSuccess($envelope);
 
-        self::assertIsInt($data['record_id'] ?? null);
+        $this->publicRecordId($data['record_id'] ?? null);
         self::assertTrue($data['user_authenticated'] ?? false, 'Authenticated submission must report authenticated.');
     }
 
@@ -331,8 +332,8 @@ final class FormControllerTest extends QaWebTestCase
         $userValid = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', self::SUBMIT, $validBody, $this->loginAsQaUser()),
         );
-        self::assertIsInt($guestValid['record_id'] ?? null);
-        self::assertIsInt($userValid['record_id'] ?? null);
+        $this->publicRecordId($guestValid['record_id'] ?? null);
+        $this->publicRecordId($userValid['record_id'] ?? null);
     }
 
     public function testAuthenticatedInsertWithoutAclGrantIsForbidden(): void
@@ -420,7 +421,8 @@ final class FormControllerTest extends QaWebTestCase
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => 'first'],
         ], $token));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => (string) $section->getId()]);
         self::assertInstanceOf(DataTable::class, $table);
 
@@ -443,7 +445,7 @@ final class FormControllerTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => 'second'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token));
         self::assertSame(2, $jsonEdit['version'] ?? null);
@@ -452,7 +454,7 @@ final class FormControllerTest extends QaWebTestCase
             'page_id' => (string) $page->getId(),
             'section_id' => (string) $section->getId(),
             'qa_answer' => 'third',
-            'update_based_on' => json_encode(['record_id' => $recordId], JSON_THROW_ON_ERROR),
+            'update_based_on' => json_encode(['record_id' => $this->recordToken($recordId)], JSON_THROW_ON_ERROR),
             'expected_version' => '2',
         ], [], [
             'CONTENT_TYPE' => 'multipart/form-data',
@@ -523,7 +525,7 @@ final class FormControllerTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => 'fourth'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 3,
         ], $token));
         $conditionedLogs = $this->triggerLogsOf((int) $conditioned->getId());
@@ -550,7 +552,7 @@ final class FormControllerTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => 'stale'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token);
         self::assertSame(Response::HTTP_CONFLICT, $stale['status'] ?? null);
@@ -559,7 +561,7 @@ final class FormControllerTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
             'form_data' => ['qa_answer' => 'hijack', 'trigger_type' => 'updated'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 4,
         ], $token);
         self::assertSame(Response::HTTP_BAD_REQUEST, $withTrigger['status'] ?? null);

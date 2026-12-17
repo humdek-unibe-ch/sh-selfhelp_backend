@@ -58,7 +58,7 @@ final class PagesListTitleTest extends QaWebTestCase
         $this->translate($titled, 'description', 'Its description');
         $factory->invalidatePageScopedCaches();
 
-        $listed = $this->listedPages(sprintf('/cms-api/v1/pages/language/%d', self::ENGLISH));
+        $listed = $this->listedPages(sprintf('/cms-api/v1/pages/language/%d',  self::ENGLISH));
 
         self::assertArrayHasKey('qa_pages_title_description_only', $listed);
         self::assertNull($listed['qa_pages_title_description_only']['title'], 'The description is never listed as the title.');

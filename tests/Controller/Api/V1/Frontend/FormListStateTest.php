@@ -207,11 +207,11 @@ final class FormListStateTest extends QaWebTestCase
 
         // Another visitor's record does not exist for this one: not as a row, not by its number.
         $theirs = self::coerceInt($this->db->fetchOne('SELECT id FROM data_rows WHERE id_data_tables = :t AND id_users = :u', ['t' => $tableId, 'u' => $admin]));
-        $probe = $this->state($page, $list, 'list.record=' . $theirs, $this->loginAsQaUser());
+        $probe = $this->state($page, $list, 'list.record=' . $this->recordToken($theirs), $this->loginAsQaUser());
         self::assertSame(404, $probe['status'] ?? null);
-        $own = $this->assertEnvelopeSuccess($this->state($page, $list, 'list.record=' . $mine, $this->loginAsQaUser()));
+        $own = $this->assertEnvelopeSuccess($this->state($page, $list, 'list.record=' . $this->recordToken($mine), $this->loginAsQaUser()));
         self::assertSame('view', $this->at($own, 'state')['mode']);
-        self::assertSame($mine, $this->at($own, 'selected')['record_id']);
+        self::assertSame($this->recordToken($mine), $this->at($own, 'selected')['record_id']);
         self::assertSame(1, $this->at($own, 'selected')['version']);
     }
 
@@ -269,11 +269,11 @@ final class FormListStateTest extends QaWebTestCase
         self::assertSame('create', $this->at($create, 'state')['mode']);
         self::assertNull($create['selected']);
 
-        $envelope = $this->state($page, $list, 'list.record=' . $row . '&list.mode=edit', $token);
+        $envelope = $this->state($page, $list, 'list.record=' . $this->recordToken($row) . '&list.mode=edit', $token);
         self::assertSame(403, $envelope['status'] ?? null);
         self::assertSame('operation_disabled', $this->at($envelope, 'data')['reason'] ?? null, 'A list that does not allow editing refuses edit mode.');
 
-        $view = $this->assertEnvelopeSuccess($this->state($page, $list, 'list.record=' . $row, $token));
+        $view = $this->assertEnvelopeSuccess($this->state($page, $list, 'list.record=' . $this->recordToken($row), $token));
         self::assertSame('view', $this->at($view, 'state')['mode']);
         self::assertFalse($this->at($view, 'selected')['can_update'], 'The list does not allow editing, so no record can be edited.');
         self::assertTrue($this->at($view, 'selected')['can_delete']);
@@ -299,7 +299,7 @@ final class FormListStateTest extends QaWebTestCase
             self::assertFalse($row['can_delete']);
         }
 
-        self::assertSame(404, $this->state($page, $list, 'list.record=' . $hidden, $token)['status'] ?? null, 'The fixed filter bounds the dataset for a record number as well.');
+        self::assertSame(404, $this->state($page, $list, 'list.record=' . $this->recordToken($hidden), $token)['status'] ?? null, 'The fixed filter bounds the dataset for a record number as well.');
 
         // A shared list that names no columns would publish every column of the table: refused as a broken configuration.
         $this->pages->setSectionField($list, 'list_columns', '[]');
@@ -375,7 +375,7 @@ final class FormListStateTest extends QaWebTestCase
             self::assertStringEndsWith('…', $note);
         }
 
-        $open = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&list.record=' . $recordId));
+        $open = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&list.record=' . $this->recordToken($recordId)));
         $selected = $this->at($open, 'selected');
         self::assertSame(20000, mb_strlen(self::asString($this->at($selected, 'values')['title'] ?? null)), 'An opened entry is always complete.');
     }

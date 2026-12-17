@@ -104,7 +104,8 @@ final class AdminLanguagePermissionTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $readRole = $roles->createRole('qa_lang_read_role');

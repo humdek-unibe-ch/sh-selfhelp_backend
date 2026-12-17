@@ -85,7 +85,7 @@ final class LifecycleEndpointsTest extends QaWebTestCase
             $this->service(CacheService::class),
         );
         $this->groups = new GroupFactory($this->em);
-        $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $this->tables = new DataTableFactory($this->em, $this->service(DataService::class));
     }
 

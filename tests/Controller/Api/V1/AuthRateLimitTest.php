@@ -117,18 +117,18 @@ final class AuthRateLimitTest extends QaWebTestCase
 
     public function testTwoFactorVerifyIsBlockedWith429AfterTooManyWrongCodes(): void
     {
-        $userId = $this->guestId();
+        $challenge = \App\Service\Core\PublicId::generate();
 
         for ($i = 0; $i < self::LOGIN_LIMIT; $i++) {
             $this->jsonRequest('POST', '/cms-api/v1/auth/two-factor-verify', [
-                'id_users' => $userId,
+                'challenge' => $challenge,
                 'code' => '000000',
             ]);
             self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
         }
 
         $this->jsonRequest('POST', '/cms-api/v1/auth/two-factor-verify', [
-            'id_users' => $userId,
+            'challenge' => $challenge,
             'code' => '000000',
         ]);
         self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $this->client->getResponse()->getStatusCode());
@@ -265,23 +265,23 @@ final class AuthRateLimitTest extends QaWebTestCase
 
     public function testTwoFactorFailuresAreCountedPerVisitorAddressAndBlockedWhenItIsFull(): void
     {
-        $userId = $this->guestId();
+        $challenge = \App\Service\Core\PublicId::generate();
         $addressKey = '2fa-ip:' . self::VISITOR;
 
         $this->jsonRequest('POST', '/cms-api/v1/auth/two-factor-verify', [
-            'id_users' => $userId,
+            'challenge' => $challenge,
             'code' => '000000',
         ], null, $this->from(self::VISITOR));
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
         self::assertSame($this->limitOf('limiter.auth_two_factor_ip', $addressKey) - 1, $this->remaining('limiter.auth_two_factor_ip', $addressKey));
         self::assertSame(
-            $this->limitOf('limiter.auth_two_factor', '2fa:' . $userId) - 1,
-            $this->remaining('limiter.auth_two_factor', '2fa:' . $userId)
+            $this->limitOf('limiter.auth_two_factor', '2fa:0') - 1,
+            $this->remaining('limiter.auth_two_factor', '2fa:0')
         );
 
         $this->fillWindow('limiter.auth_two_factor_ip', $addressKey);
         $this->jsonRequest('POST', '/cms-api/v1/auth/two-factor-verify', [
-            'id_users' => $userId,
+            'challenge' => $challenge,
             'code' => '000000',
         ], null, $this->from(self::VISITOR));
         self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $this->client->getResponse()->getStatusCode());
@@ -394,7 +394,7 @@ final class AuthRateLimitTest extends QaWebTestCase
                 ...array_map(static fn(string $email): string => 'login:' . $email, $addrEmails),
             ],
             'limiter.auth_login_ip' => array_map(static fn(string $address): string => 'login-ip:' . $address, $addresses),
-            'limiter.auth_two_factor' => ['2fa:' . $this->guestId()],
+            'limiter.auth_two_factor' => ['2fa:' . $this->guestId(), '2fa:0'],
             'limiter.auth_two_factor_ip' => array_map(static fn(string $address): string => '2fa-ip:' . $address, $addresses),
             'limiter.auth_forgot_password' => [
                 'forgot:' . QaBaselineFixture::QA_GUEST_EMAIL,

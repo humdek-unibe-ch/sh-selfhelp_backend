@@ -85,7 +85,8 @@ final class AdminSectionPermissionTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $role = $roles->createRole('qa_section_read_role');
         $roles->grantPermission($role, 'admin.access');

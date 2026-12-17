@@ -92,8 +92,8 @@ final class PagePreviewExistenceTest extends QaWebTestCase
                 self::assertSame(404, $without, 'Ordinary unseen ' . $label . ' answers 404');
             }
         } finally {
-            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $cmsId), null, $admin);
-            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $publicId), null, $admin);
+            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d',  $cmsId), null, $admin);
+            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d',  $publicId), null, $admin);
         }
     }
 

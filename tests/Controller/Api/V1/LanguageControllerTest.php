@@ -9,6 +9,7 @@
 namespace App\Tests\Controller\Api\V1;
 
 use App\Entity\Language;
+use App\Service\Core\PublicId;
 use Doctrine\ORM\EntityManagerInterface;
 
 class LanguageControllerTest extends BaseControllerTest
@@ -331,8 +332,8 @@ class LanguageControllerTest extends BaseControllerTest
         $tableId = $this->coerceInt($db->fetchOne('SELECT id FROM data_tables WHERE deleted_at IS NULL ORDER BY id LIMIT 1'));
         $colId = $this->coerceInt($db->fetchOne('SELECT id FROM data_cols WHERE id_data_tables = :t AND deleted_at IS NULL ORDER BY id LIMIT 1', ['t' => $tableId]));
         $db->executeStatement(
-            'INSERT INTO data_rows (id_data_tables, id_users, timestamp, version) VALUES (:t, :u, UTC_TIMESTAMP(), 1)',
-            ['t' => $tableId, 'u' => $userId]
+            'INSERT INTO data_rows (id_data_tables, id_users, timestamp, version, public_id) VALUES (:t, :u, UTC_TIMESTAMP(), 1, :p)',
+            ['t' => $tableId, 'u' => $userId, 'p' => PublicId::generate()]
         );
         $rowId = $this->coerceInt($db->lastInsertId());
         $db->executeStatement(

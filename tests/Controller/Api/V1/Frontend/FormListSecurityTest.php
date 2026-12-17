@@ -54,7 +54,7 @@ final class FormListSecurityTest extends QaWebTestCase
         $theirs = $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
-        $envelope = $this->state($page, $list, 'list.record=' . $theirs, $token);
+        $envelope = $this->state($page, $list, 'list.record=' . $this->recordToken($theirs), $token);
 
         self::assertSame(404, $envelope['status'] ?? null);
         self::assertStringNotContainsString('Theirs', json_encode($envelope, JSON_THROW_ON_ERROR));
@@ -67,7 +67,7 @@ final class FormListSecurityTest extends QaWebTestCase
         $stray = $this->grid->row($otherTable, $this->userId('qa.user@tpfwb.test'), ['title' => 'Stray']);
         $token = $this->loginAsQaUser();
 
-        $envelope = $this->state($page, $list, 'list.record=' . $stray, $token);
+        $envelope = $this->state($page, $list, 'list.record=' . $this->recordToken($stray), $token);
 
         self::assertSame(404, $envelope['status'] ?? null, 'A record number is only meaningful inside the list\'s own table.');
     }
@@ -118,7 +118,7 @@ final class FormListSecurityTest extends QaWebTestCase
 
         $envelope = $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $mine . '/actions/done',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($mine) . '/actions/done',
             ['page_id' => (int) $page->getId(), 'expected_version' => 1, 'set' => ['title' => 'Hacked'], 'id_users' => 1],
             $token,
         );
@@ -142,20 +142,20 @@ final class FormListSecurityTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['title' => 'Mine now', 'status' => 'open'],
-            'update_based_on' => ['record_id' => $theirs],
+            'update_based_on' => ['record_id' => $this->recordToken($theirs)],
         ], $token);
         self::assertSame(403, $update['status'] ?? null, 'Seeing a record on a shared list does not allow changing it.');
 
         $action = $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $theirs . '/actions/done',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($theirs) . '/actions/done',
             ['page_id' => (int) $page->getId(), 'expected_version' => 1],
             $token,
         );
         self::assertSame(403, $action['status'] ?? null, 'A quick action is an update and needs the same permission.');
 
         $delete = $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [
-            'record_id' => $theirs,
+            'record_id' => $this->recordToken($theirs),
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $list->getId(),
         ], $token);
@@ -173,22 +173,23 @@ final class FormListSecurityTest extends QaWebTestCase
             'list_columns' => '[{"field":"title"}]',
         ]);
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', [
+        $submitted = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['title' => 'Visible title', 'status' => 'private-status-1'],
-        ], $token))['record_id'] ?? null);
+        ], $token));
+        $recordId = $this->internalRecordId($this->publicRecordId($submitted['record_id'] ?? null));
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/forms/update', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['title' => 'Visible title', 'status' => 'private-status-2'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token));
 
-        $history = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $recordId . '/history'), null, $token));
-        $version1 = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $recordId . '/versions/1'), null, $token));
-        $compare = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $recordId . '/compare', 'from=1&to=2'), null, $token));
+        $history = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $this->recordToken($recordId) . '/history'), null, $token));
+        $version1 = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $this->recordToken($recordId) . '/versions/1'), null, $token));
+        $compare = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $this->recordToken($recordId) . '/compare', 'from=1&to=2'), null, $token));
 
         foreach ([$history, $version1, $compare] as $answer) {
             self::assertStringNotContainsString('private-status', json_encode($answer, JSON_THROW_ON_ERROR), 'A value of a column the list does not show never appears in the history.');
@@ -205,22 +206,23 @@ final class FormListSecurityTest extends QaWebTestCase
             'list_columns' => '[{"field":"title"}]',
         ]);
         $token = $this->loginAsQaUser();
-        $recordId = self::coerceInt($this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', [
+        $submitted = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['title' => 'First', 'status' => 'kept-1'],
-        ], $token))['record_id'] ?? null);
+        ], $token));
+        $recordId = $this->internalRecordId($this->publicRecordId($submitted['record_id'] ?? null));
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/forms/update', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['title' => 'Second', 'status' => 'kept-2'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => 1,
         ], $token));
 
         $restored = $this->assertEnvelopeSuccess($this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/restore',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/restore',
             ['page_id' => (int) $page->getId(), 'version' => 1, 'expected_version' => 2],
             $token,
         ));
@@ -262,9 +264,9 @@ final class FormListSecurityTest extends QaWebTestCase
 
         $answers = [
             'a JSON submit' => $this->jsonRequest('POST', '/cms-api/v1/forms/submit', $common + ['form_data' => ['title' => 'New', $key => $value]], $token),
-            'a JSON update' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['form_data' => ['title' => 'Changed', $key => $value], 'update_based_on' => ['record_id' => $mine], 'expected_version' => 1], $token),
+            'a JSON update' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['form_data' => ['title' => 'Changed', $key => $value], 'update_based_on' => ['record_id' => $this->recordToken($mine)], 'expected_version' => 1], $token),
             'a multipart submit' => $this->multipart('POST', '/cms-api/v1/forms/submit', $common + ['title' => 'New', $key => $value], $token),
-            'a multipart update' => $this->multipart('PUT', '/cms-api/v1/forms/update', $common + ['title' => 'Changed', $key => $value, 'update_based_on' => json_encode(['record_id' => $mine], JSON_THROW_ON_ERROR), 'expected_version' => '1'], $token),
+            'a multipart update' => $this->multipart('PUT', '/cms-api/v1/forms/update', $common + ['title' => 'Changed', $key => $value, 'update_based_on' => json_encode(['record_id' => $this->recordToken($mine)], JSON_THROW_ON_ERROR), 'expected_version' => '1'], $token),
         ];
 
         foreach ($answers as $how => $envelope) {
@@ -309,9 +311,9 @@ final class FormListSecurityTest extends QaWebTestCase
         foreach (['ghost', 'section_999999999', 'legacy_column'] as $name) {
             $answers = [
                 'a JSON submit' => $this->jsonRequest('POST', '/cms-api/v1/forms/submit', $common + ['form_data' => [$keys['title'] => 'New', $name => 'x']], $token),
-                'a JSON update' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['form_data' => [$keys['title'] => 'Changed', $name => 'x'], 'update_based_on' => ['record_id' => $mine], 'expected_version' => 1], $token),
+                'a JSON update' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['form_data' => [$keys['title'] => 'Changed', $name => 'x'], 'update_based_on' => ['record_id' => $this->recordToken($mine)], 'expected_version' => 1], $token),
                 'a multipart submit' => $this->multipart('POST', '/cms-api/v1/forms/submit', $common + [$keys['title'] => 'New', $name => 'x'], $token),
-                'a multipart update' => $this->multipart('PUT', '/cms-api/v1/forms/update', $common + [$keys['title'] => 'Changed', $name => 'x', 'update_based_on' => json_encode(['record_id' => $mine], JSON_THROW_ON_ERROR), 'expected_version' => '1'], $token),
+                'a multipart update' => $this->multipart('PUT', '/cms-api/v1/forms/update', $common + [$keys['title'] => 'Changed', $name => 'x', 'update_based_on' => json_encode(['record_id' => $this->recordToken($mine)], JSON_THROW_ON_ERROR), 'expected_version' => '1'], $token),
             ];
             foreach ($answers as $how => $envelope) {
                 self::assertSame(400, $envelope['status'] ?? null, $name . ' by ' . $how . ': ' . json_encode($envelope, JSON_THROW_ON_ERROR));
@@ -336,12 +338,12 @@ final class FormListSecurityTest extends QaWebTestCase
         $token = $this->loginAsQaUser();
         $before = $this->footprintOf($tableId, $watchers);
         $common = ['page_id' => (int) $page->getId()];
-        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $outside;
+        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($outside);
 
         $answers = [
-            'an update by record number' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Changed'], 'update_based_on' => ['record_id' => $outside], 'expected_version' => 1], $token),
+            'an update by record number' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Changed'], 'update_based_on' => ['record_id' => $this->recordToken($outside)], 'expected_version' => 1], $token),
             'an update that selects by a field' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Changed'], 'update_based_on' => ['title' => 'Outside'], 'expected_version' => 1], $token),
-            'a delete' => $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', $common + ['section_id' => (int) $list->getId(), 'record_id' => $outside, 'expected_version' => 1], $token),
+            'a delete' => $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', $common + ['section_id' => (int) $list->getId(), 'record_id' => $this->recordToken($outside), 'expected_version' => 1], $token),
             'a quick action' => $this->jsonRequest('POST', $url . '/actions/done', $common + ['expected_version' => 1], $token),
             'a restore' => $this->jsonRequest('POST', $url . '/restore', $common + ['version' => 1, 'expected_version' => 1], $token),
             'the history' => $this->jsonRequest('GET', $url . '/history?page_id=' . $page->getId(), null, $token),
@@ -362,11 +364,11 @@ final class FormListSecurityTest extends QaWebTestCase
         ]);
         $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Inside', 'status' => 'open']);
         $token = $this->loginAsQaUser();
-        $update = static fn (string $status, int $version): array => [
+        $update = fn (string $status, int $version): array => [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['status' => $status],
-            'update_based_on' => ['record_id' => $mine],
+            'update_based_on' => ['record_id' => $this->recordToken($mine)],
             'expected_version' => $version,
         ];
 
@@ -392,14 +394,15 @@ final class FormListSecurityTest extends QaWebTestCase
         $common = ['page_id' => (int) $page->getId()];
 
         $created = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Mine', 'status' => 'open']], $token));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($created['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
         $this->assertEnvelopeSuccess($this->state($page, $list, '', $token));
-        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Edited'], 'update_based_on' => ['record_id' => $recordId], 'expected_version' => 1], $token));
-        $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/actions/done', $common + ['expected_version' => 2], $token));
-        $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $recordId . '/history'), null, $token));
-        $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/restore', $common + ['version' => 1, 'expected_version' => 3], $token));
+        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Edited'], 'update_based_on' => ['record_id' => $this->recordToken($recordId)], 'expected_version' => 1], $token));
+        $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/actions/done', $common + ['expected_version' => 2], $token));
+        $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->listUrl($list, $page, '/records/' . $this->recordToken($recordId) . '/history'), null, $token));
+        $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/restore', $common + ['version' => 1, 'expected_version' => 3], $token));
         self::assertSame('Mine', $this->cell($recordId, 'title'));
-        $this->assertEnvelopeSuccess($this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', $common + ['section_id' => (int) $list->getId(), 'record_id' => $recordId, 'expected_version' => 4], $token));
+        $this->assertEnvelopeSuccess($this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', $common + ['section_id' => (int) $list->getId(), 'record_id' => $this->recordToken($recordId), 'expected_version' => 4], $token));
 
         self::assertSame(1, self::coerceInt($this->db->fetchOne('SELECT acl_select FROM page_acl_groups WHERE id_pages = :p LIMIT 1', ['p' => $page->getId()])));
         self::assertSame($tableId, self::coerceInt($this->db->fetchOne('SELECT id_data_tables FROM data_rows WHERE id = :id', ['id' => $recordId])));
@@ -418,13 +421,13 @@ final class FormListSecurityTest extends QaWebTestCase
         $this->pages->invalidatePageScopedCaches();
         $before = $this->footprintOf($tableId, $watchers);
         $common = ['page_id' => (int) $page->getId()];
-        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $mine;
+        $url = '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($mine);
 
         $answers = [
             'the state' => $this->state($page, $list, '', $token),
             'a submit' => $this->jsonRequest('POST', '/cms-api/v1/forms/submit', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'New']], $token),
-            'an update' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Changed'], 'update_based_on' => ['record_id' => $mine], 'expected_version' => 1], $token),
-            'a delete' => $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', $common + ['section_id' => (int) $list->getId(), 'record_id' => $mine, 'expected_version' => 1], $token),
+            'an update' => $this->jsonRequest('PUT', '/cms-api/v1/forms/update', $common + ['section_id' => (int) $form->getId(), 'form_data' => ['title' => 'Changed'], 'update_based_on' => ['record_id' => $this->recordToken($mine)], 'expected_version' => 1], $token),
+            'a delete' => $this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', $common + ['section_id' => (int) $list->getId(), 'record_id' => $this->recordToken($mine), 'expected_version' => 1], $token),
             'a quick action' => $this->jsonRequest('POST', $url . '/actions/done', $common + ['expected_version' => 1], $token),
             'the history' => $this->jsonRequest('GET', $url . '/history?page_id=' . $page->getId(), null, $token),
             'a restore' => $this->jsonRequest('POST', $url . '/restore', $common + ['version' => 1, 'expected_version' => 1], $token),

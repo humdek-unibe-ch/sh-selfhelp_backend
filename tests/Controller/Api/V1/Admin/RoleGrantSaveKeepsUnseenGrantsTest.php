@@ -62,7 +62,8 @@ final class RoleGrantSaveKeepsUnseenGrantsTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $pageX = $pages->createPage('qa_grant_save_x', openAccess: false);

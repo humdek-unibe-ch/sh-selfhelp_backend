@@ -48,7 +48,8 @@ final class AdminGroupCallerFlagsTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $viewOnly = $groups->createGroup('qa_group_flags_view');

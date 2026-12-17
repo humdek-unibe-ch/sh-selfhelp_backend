@@ -64,6 +64,7 @@ final class PageCreatorGrantTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $creator = $this->roles->createRole(self::CREATOR_ROLE);

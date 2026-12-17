@@ -80,7 +80,7 @@ final class FormFileFieldSubmitTest extends QaWebTestCase
         );
         $data = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
 
-        $stored = $this->cellValues(self::coerceInt($data['record_id']));
+        $stored = $this->cellValues($this->internalRecordId($this->publicRecordId($data['record_id'] ?? null)));
         self::assertCount(1, $stored, 'The upload must be saved, not silently dropped.');
         $path = $stored[0];
         $this->storedPaths[] = $path;
@@ -132,7 +132,7 @@ final class FormFileFieldSubmitTest extends QaWebTestCase
             ['qa_attachment' => $this->upload('qa-notes.txt')],
         );
         $data = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        foreach ($this->cellValues(self::coerceInt($data['record_id'])) as $value) {
+        foreach ($this->cellValues($this->internalRecordId($this->publicRecordId($data['record_id'] ?? null))) as $value) {
             if (str_contains($value, '_qa-notes.txt')) {
                 $this->storedPaths[] = $value;
             }

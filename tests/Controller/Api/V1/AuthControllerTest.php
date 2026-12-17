@@ -143,12 +143,15 @@ final class AuthControllerTest extends QaWebTestCase
         $loginData = $this->assertEnvelopeSuccess($login);
         self::assertTrue($loginData['requires_2fa'] ?? false, '2FA-group member must be challenged for 2FA');
         self::assertArrayNotHasKey('access_token', $loginData, 'No access token must be issued before 2FA verify');
-        self::assertSame($userId, $this->coerceInt($loginData['id_users'] ?? 0), 'Challenge must reference the same user');
+        $challenge = $loginData['challenge'] ?? null;
+        self::assertIsString($challenge);
+        self::assertTrue(\App\Service\Core\PublicId::isValid($challenge), 'Challenge must be an opaque public id');
+        self::assertArrayNotHasKey('id_users', $loginData);
 
         $code = $this->latestUnusedTwoFactorCode($userId);
 
         $verify = $this->jsonRequest('POST', '/cms-api/v1/auth/two-factor-verify', [
-            'id_users' => $userId,
+            'challenge' => $challenge,
             'code' => $code,
         ]);
 
@@ -169,15 +172,17 @@ final class AuthControllerTest extends QaWebTestCase
         ]);
         $loginData = $this->assertEnvelopeSuccess($login);
         self::assertTrue($loginData['requires_2fa'] ?? false);
+        $challenge = $loginData['challenge'] ?? null;
+        self::assertIsString($challenge);
 
         $verify = $this->jsonRequest('POST', '/cms-api/v1/auth/two-factor-verify', [
-            'id_users' => $userId,
+            'challenge' => $challenge,
             'code' => '000000',
         ]);
 
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
         $this->assertEnvelope401($verify);
-        self::assertSame('invalid_verification_code', $this->coerceString($verify['error'] ?? ''));
+        self::assertSame('two_factor_invalid', $this->coerceString($verify['error'] ?? ''));
         self::assertSame('Invalid or expired verification code', $this->coerceString($verify['message'] ?? ''));
     }
 

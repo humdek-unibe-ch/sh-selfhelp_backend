@@ -95,19 +95,19 @@ final class FormFileDeliveryTest extends QaWebTestCase
     {
         [$recordId] = $this->submitAsQaUser('qa-a.txt', "qa a\n", moreFiles: ['qa-b.txt' => "qa b\n"]);
 
-        $response = $this->get(sprintf('/cms-api/v1/forms/files/%d/%s/zip', $recordId, self::FIELD), $this->loginAsQaUser());
+        $response = $this->get(sprintf('/cms-api/v1/forms/files/%s/%s/zip',  $this->recordToken($recordId), self::FIELD), $this->loginAsQaUser());
         self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame('application/zip', $response->headers->get('Content-Type'));
         self::assertSame(['qa-a.txt', 'qa-b.txt'], $this->zipEntries($response));
 
         // F165: a signed-in user without owner/READ gets the same answer as a missing file.
-        self::assertSame(Response::HTTP_NOT_FOUND, $this->get(sprintf('/cms-api/v1/forms/files/%d/%s/zip', $recordId, self::FIELD), $this->loginAsQaGuest())->getStatusCode());
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->get(sprintf('/cms-api/v1/forms/files/%s/%s/zip',  $this->recordToken($recordId), self::FIELD), $this->loginAsQaGuest())->getStatusCode());
     }
 
     public function testAdminDownloadsTheShownRecordsFilesAsOneZip(): void
     {
         [$recordId] = $this->submitAsQaUser('qa-a.txt', "qa a\n", moreFiles: ['qa-b.txt' => "qa b\n"]);
-        $url = sprintf('/cms-api/v1/admin/data/tables/%d/files?record_ids=%d', $this->formId, $recordId);
+        $url = sprintf('/cms-api/v1/admin/data/tables/%d/files?record_ids=%d',  $this->formId, $recordId);
 
         $response = $this->get($url, $this->loginAsQaAdmin());
         self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
@@ -211,7 +211,7 @@ final class FormFileDeliveryTest extends QaWebTestCase
         $file = $this->download($recordId, self::FIELD, $this->loginAsQaUser());
         self::assertTrue($file->headers->hasCacheControlDirective('no-store'), (string) $file->headers->get('Cache-Control'));
 
-        $zip = $this->get(sprintf('/cms-api/v1/forms/files/%d/%s/zip', $recordId, self::FIELD), $this->loginAsQaUser());
+        $zip = $this->get(sprintf('/cms-api/v1/forms/files/%s/%s/zip',  $this->recordToken($recordId), self::FIELD), $this->loginAsQaUser());
         self::assertTrue($zip->headers->hasCacheControlDirective('no-store'), (string) $zip->headers->get('Cache-Control'));
     }
 
@@ -307,7 +307,8 @@ final class FormFileDeliveryTest extends QaWebTestCase
             ['HTTP_Authorization' => 'Bearer ' . $this->loginAsQaUser()],
         );
         $data = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $recordId = self::coerceInt($data['record_id']);
+        $recordIdPublic = $this->publicRecordId($data['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
         $path = self::coerceString($this->em->getConnection()->fetchOne(
             "SELECT value FROM data_cells WHERE id_data_rows = :id AND value LIKE 'uploads/form-files/%'",
@@ -326,7 +327,7 @@ final class FormFileDeliveryTest extends QaWebTestCase
         (new \ReflectionProperty(UserContextService::class, 'userResolved'))->setValue($context, false);
 
         $headers = $token !== null ? ['HTTP_Authorization' => 'Bearer ' . $token] : [];
-        $this->client->request('GET', sprintf('/cms-api/v1/forms/files/%d/%s', $recordId, $field), [], [], $headers);
+        $this->client->request('GET', sprintf('/cms-api/v1/forms/files/%s/%s',  $this->recordToken($recordId), $field), [], [], $headers);
 
         return $this->client->getResponse();
     }

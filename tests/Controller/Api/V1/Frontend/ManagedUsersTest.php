@@ -50,7 +50,7 @@ final class ManagedUsersTest extends QaWebTestCase
         parent::setUp();
         $this->em = $this->service(EntityManagerInterface::class);
         $this->db = $this->em->getConnection();
-        $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $this->roles = new RoleFactory($this->em);
         $this->grants = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $this->groups = new GroupFactory($this->em);
@@ -75,7 +75,7 @@ final class ManagedUsersTest extends QaWebTestCase
         $this->assertLastResponseMatchesSchema('responses/frontend/users_managed');
 
         self::assertSame(
-            [['id' => (int) $ada->getId(), 'label' => 'Ada Alpha'], ['id' => (int) $bea->getId(), 'label' => 'Bea Beta']],
+            [['id' => $ada->getPublicId(), 'label' => 'Ada Alpha'], ['id' => $bea->getPublicId(), 'label' => 'Bea Beta']],
             $data['items'] ?? null,
             'The users of the group, by label, as id and label only (no e-mail address, no other key).',
         );
@@ -94,8 +94,8 @@ final class ManagedUsersTest extends QaWebTestCase
         $bea = $this->participant('qa.mu.search.bea@tpfwb.test', 'Bea Beta', [$managed]);
         $this->participant('qa.mu.search.cleo@tpfwb.test', 'Cleo Gamma', [$other]);
 
-        self::assertSame([(int) $bea->getId()], $this->ids($this->get($interviewer, 'search=Beta')));
-        self::assertSame([(int) $bea->getId()], $this->ids($this->get($interviewer, 'search=qa.mu.search.bea'), 'The e-mail address is searched, not shown.'));
+        self::assertSame([$bea->getPublicId()], $this->ids($this->get($interviewer, 'search=Beta')));
+        self::assertSame([$bea->getPublicId()], $this->ids($this->get($interviewer, 'search=qa.mu.search.bea'), 'The e-mail address is searched, not shown.'));
         self::assertSame([], $this->ids($this->get($interviewer, 'search=Cleo')), 'A user outside the scope is not found by name.');
         self::assertSame([], $this->ids($this->get($interviewer, 'search=qa.mu.search.cleo')), 'Nor by e-mail address.');
         self::assertSame([], $this->ids($this->get($interviewer, 'search=%25')), 'A percent sign is a character, not a wildcard.');
@@ -137,8 +137,8 @@ final class ManagedUsersTest extends QaWebTestCase
         $bea = $this->participant('qa.mu.groups.bea@tpfwb.test', 'Bea Beta', [$second]);
         $this->participant('qa.mu.groups.cleo@tpfwb.test', 'Cleo Gamma', [$unmanaged]);
 
-        $adaId = (int) $ada->getId();
-        $beaId = (int) $bea->getId();
+        $adaId = $ada->getPublicId();
+        $beaId = $bea->getPublicId();
         self::assertSame([$adaId, $beaId], $this->ids($this->get($interviewer)), 'Without a filter: every managed user.');
         self::assertSame([$adaId], $this->ids($this->get($interviewer, 'group_ids=' . $first->getId())));
         self::assertSame([$adaId, $beaId], $this->ids($this->get($interviewer, 'group_ids=' . $first->getId() . ',' . $second->getId())));
@@ -189,13 +189,13 @@ final class ManagedUsersTest extends QaWebTestCase
         $labels = [];
         foreach (is_array($data['items'] ?? null) ? $data['items'] : [] as $item) {
             self::assertIsArray($item);
-            $labels[self::coerceInt($item['id'] ?? null)] = $item['label'] ?? null;
+            $labels[$this->publicRecordId($item['id'] ?? null, 'A managed user is named by a public id')] = $item['label'] ?? null;
         }
 
-        self::assertSame('Nora Named', $labels[(int) $named->getId()] ?? null);
-        self::assertSame('User ' . $unnamed->getId(), $labels[(int) $unnamed->getId()] ?? null, 'A user name that is an address is not a label.');
-        self::assertSame('qa_mu_handle', $labels[(int) $handle->getId()] ?? null, 'Without a name the handle is the label.');
-        self::assertSame('User ' . $addressAsName->getId(), $labels[(int) $addressAsName->getId()] ?? null, 'A name that is an address is not a label.');
+        self::assertSame('Nora Named', $labels[$named->getPublicId()] ?? null);
+        self::assertSame('User ' . $unnamed->getId(), $labels[$unnamed->getPublicId()] ?? null, 'A user name that is an address is not a label.');
+        self::assertSame('qa_mu_handle', $labels[$handle->getPublicId()] ?? null, 'Without a name the handle is the label.');
+        self::assertSame('User ' . $addressAsName->getId(), $labels[$addressAsName->getPublicId()] ?? null, 'A name that is an address is not a label.');
     }
 
     public function testSystemAccountsAreNeverListed(): void
@@ -206,7 +206,7 @@ final class ManagedUsersTest extends QaWebTestCase
         $system = $this->participant('qa.mu.system.account@tpfwb.test', 'The Machine', [$group]);
         $this->db->executeStatement('UPDATE users SET is_system = 1 WHERE id = :id', ['id' => (int) $system->getId()]);
 
-        self::assertSame([(int) $person->getId()], $this->ids($this->get($interviewer)));
+        self::assertSame([$person->getPublicId()], $this->ids($this->get($interviewer)));
     }
 
     public function testTheSuperuserSeesEveryoneButTheSystemAccounts(): void
@@ -218,13 +218,13 @@ final class ManagedUsersTest extends QaWebTestCase
         $admin = $this->loginAsQaAdmin();
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI . '?search=Zed', null, $admin));
-        self::assertSame([(int) $person->getId()], $this->idsOf($data));
+        self::assertSame([$person->getPublicId()], $this->idsOf($data));
 
         $everyone = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI . '?page_size=50', null, $admin));
         self::assertGreaterThanOrEqual(2, $everyone['total'] ?? 0, 'The administrator is not limited to a group.');
 
         $inGroup = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI . '?group_ids=' . $group->getId(), null, $admin));
-        self::assertSame([(int) $person->getId()], $this->idsOf($inGroup), 'The group filter narrows the administrator too.');
+        self::assertSame([$person->getPublicId()], $this->idsOf($inGroup), 'The group filter narrows the administrator too.');
     }
 
     // -- helpers --------------------------------------------------------------------------------------------------------
@@ -270,7 +270,7 @@ final class ManagedUsersTest extends QaWebTestCase
      * The user ids of an answer, in the order served.
      *
      * @param array<string, mixed> $envelope
-     * @return list<int>
+     * @return list<string>
      */
     private function ids(array $envelope, string $message = ''): array
     {
@@ -283,14 +283,14 @@ final class ManagedUsersTest extends QaWebTestCase
 
     /**
      * @param array<array-key, mixed> $data
-     * @return list<int>
+     * @return list<string>
      */
     private function idsOf(array $data): array
     {
         $ids = [];
         foreach (is_array($data['items'] ?? null) ? $data['items'] : [] as $item) {
             self::assertIsArray($item);
-            $ids[] = self::coerceInt($item['id'] ?? null);
+            $ids[] = $this->publicRecordId($item['id'] ?? null, 'A managed user is named by a public id');
         }
 
         return $ids;

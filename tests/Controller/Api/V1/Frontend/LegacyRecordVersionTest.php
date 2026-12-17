@@ -167,7 +167,7 @@ final class LegacyRecordVersionTest extends QaWebTestCase
             'form_data' => ['qa_answer' => $value],
         ], $token));
 
-        return self::coerceInt($created['record_id'] ?? null);
+        return $this->internalRecordId($this->publicRecordId($created['record_id'] ?? null));
     }
 
     /**
@@ -179,7 +179,7 @@ final class LegacyRecordVersionTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => ['qa_answer' => $value],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
             'expected_version' => $expectedVersion,
         ], $token);
     }

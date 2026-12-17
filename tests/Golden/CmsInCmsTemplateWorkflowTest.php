@@ -144,7 +144,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
 
         // Add.
         $created = $this->assertEnvelopeSuccess($this->submit($admin, $app['cms'], $app['form'], $record['values']));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordId = $this->publicRecordId($created['record_id'] ?? null);
         self::assertSame(1, $created['version'] ?? null);
         self::assertSame($app['rows'] + 1, $this->total($this->assertEnvelopeSuccess($this->state($app['cms'], $app['list'], '', $admin))));
         self::assertSame($record['public'], $this->publicShows($app, $record['shown']), $id . ': the public page shows the new record' . ($record['public'] ? '' : ' only after it is approved') . '.');
@@ -212,7 +212,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $status = $app['keys']['status'];
 
         $row = $this->listOf($this->assertEnvelopeSuccess($this->state($app['cms'], $app['list'], '', $admin)), 'rows')[0];
-        $recordId = self::coerceInt($row['record_id']);
+        $recordId = $this->publicRecordId($row['record_id'] ?? null);
         self::assertSame(['cancel'], $row['quick_actions'], 'A scheduled event can be cancelled, not reopened.');
 
         $acted = $this->assertEnvelopeSuccess($this->action($admin, $app['cms'], $app['list'], $recordId, 'cancel', self::coerceInt($row['version'])));
@@ -247,7 +247,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $pending = array_values(array_filter($this->listOf($managers, 'rows'), fn (array $row): bool => ($this->at($row, 'values')[$status] ?? null) === 'Pending'));
         self::assertNotSame([], $pending, 'The sample data has a testimonial that waits for review.');
         self::assertSame($this->total($managers) - count($pending), $this->total($visitors), 'The public page shows only what is approved.');
-        $waiting = self::coerceInt($pending[0]['record_id']);
+        $waiting = $this->publicRecordId($pending[0]['record_id'] ?? null);
         $waitingQuote = self::coerceString($this->at($pending[0], 'values')[$quote] ?? '');
         self::assertNotSame('', $waitingQuote);
         self::assertFalse(self::has((string) json_encode($visitors, JSON_UNESCAPED_UNICODE), $waitingQuote), 'The text of a pending testimonial is not in what the visitor receives.');
@@ -296,7 +296,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             ['HTTP_Authorization' => 'Bearer ' . $admin],
         );
         $created = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordId = $this->publicRecordId($created['record_id'] ?? null);
         $version = self::coerceInt($created['version'] ?? 1);
 
         // Drafts stay off the public page; Publish makes the bio and portrait visible.
@@ -325,7 +325,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $this->client->request(
             'GET',
             sprintf(
-                '/cms-api/v1/lists/%d/records/%d/files/%s?page_id=%d&index=0',
+                '/cms-api/v1/lists/%d/records/%s/files/%s?page_id=%d&index=0',
                 $publicSectionId,
                 $recordId,
                 $portraitKey,
@@ -513,7 +513,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
 
         // The view of the generated page and the interpolation follow a write through the list.
         $newest = $this->assertEnvelopeSuccess($this->submit($admin, $cms, $form, ['title' => 'Third entry', 'notes' => 'Notes of the third entry', 'status' => 'published']));
-        self::assertGreaterThan(0, self::coerceInt($newest['record_id'] ?? null));
+        $this->publicRecordId($newest['record_id'] ?? null);
         self::assertTrue(self::has($resolve(2), 'Latest: Third entry / Notes of the third entry'), 'A new record is in the scope at once.');
         $view = $this->sectionOf($this->sectionIdByStyle($pages['public_list'], 'data-view', $admin));
         self::assertSame(3, $this->total($this->assertEnvelopeSuccess($this->state($public, $view, '', null))), 'The public view reads the same dataset.');
@@ -660,7 +660,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
      * @param array<string, mixed> $values
      * @return array<string, mixed>
      */
-    private function update(?string $token, Page $page, Section $form, int $recordId, array $values, int $expectedVersion): array
+    private function update(?string $token, Page $page, Section $form, string $recordId, array $values, int $expectedVersion): array
     {
         return $this->jsonRequest('PUT', self::UPDATE, [
             'page_id' => (int) $page->getId(),
@@ -674,7 +674,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     /**
      * @return array<string, mixed>
      */
-    private function delete(?string $token, Page $page, Section $list, int $recordId, int $expectedVersion): array
+    private function delete(?string $token, Page $page, Section $list, string $recordId, int $expectedVersion): array
     {
         return $this->jsonRequest('DELETE', self::DELETE, [
             'record_id' => $recordId,
@@ -687,7 +687,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     /**
      * @return array<string, mixed>
      */
-    private function action(?string $token, Page $page, Section $list, int $recordId, string $action, int $expectedVersion): array
+    private function action(?string $token, Page $page, Section $list, string $recordId, string $action, int $expectedVersion): array
     {
         return $this->jsonRequest(
             'POST',
@@ -725,29 +725,29 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
      * @param array<string, mixed> $state
      * @return array<string, mixed>
      */
-    private function rowOf(array $state, int $recordId): array
+    private function rowOf(array $state, string $recordId): array
     {
         foreach ($this->listOf($state, 'rows') as $row) {
-            if (self::coerceInt($row['record_id'] ?? 0) === $recordId) {
+            if (self::coerceString($row['record_id'] ?? '') === $recordId) {
                 return $row;
             }
         }
-        self::fail(sprintf('Record %d is not in the list.', $recordId));
+        self::fail(sprintf('Record %s is not in the list.', $recordId));
     }
 
-    private function cell(int $recordId, string $key): ?string
+    private function cell(string $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
             'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
-            ['row' => $recordId, 'key' => $key],
+            ['row' => $this->internalRecordId($recordId), 'key' => $key],
         );
 
         return $value === false ? null : self::coerceString($value);
     }
 
-    private function versionOf(int $recordId): int
+    private function versionOf(string $recordId): int
     {
-        return self::coerceInt($this->db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId]));
+        return self::coerceInt($this->db->fetchOne('SELECT version FROM data_rows WHERE public_id = :id', ['id' => $recordId]));
     }
 
     private function pageOf(int $pageId): Page
@@ -855,7 +855,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     public function testTheNotFoundTextFollowsTheLanguage(string $id): void
     {
         $app = $this->install($id);
-        $path = $this->detailPath($app, 999999);
+        $path = $this->detailPath($app, '00000000-0000-4000-8000-000000000000');
         $texts = [];
         foreach (['de-CH', 'en-GB'] as $locale) {
             $language = self::coerceInt($this->db->fetchOne('SELECT id FROM languages WHERE locale = :l', ['l' => $locale]));
@@ -876,7 +876,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     {
         $app = $this->install('events');
         $created = $this->assertEnvelopeSuccess($this->submit($this->loginAsQaAdmin(), $app['cms'], $app['form'], self::RECORDS['events']['values']));
-        $payload = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode($this->detailPath($app, self::coerceInt($created['record_id'] ?? null)))));
+        $payload = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode($this->detailPath($app, $this->publicRecordId($created['record_id'] ?? null)))));
 
         self::assertStringContainsString(': QA hall', (string) json_encode($payload, JSON_UNESCAPED_UNICODE));
     }
@@ -904,7 +904,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $values[$bodyField] = $long;
 
         $created = $this->assertEnvelopeSuccess($this->submit($admin, $app['cms'], $app['form'], $values));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $recordId = $this->publicRecordId($created['record_id'] ?? null);
         $version = self::coerceInt($created['version'] ?? 1);
         $detailPath = $this->detailPath($app, $recordId);
         $publishAction = $record['publish'] ?? null;
@@ -943,7 +943,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             $draftValues[$bodyField] = 'Draft body must not appear';
             $draftValues['status'] = 'draft';
             $draftCreated = $this->assertEnvelopeSuccess($this->submit($admin, $app['cms'], $app['form'], $draftValues));
-            $draftId = self::coerceInt($draftCreated['record_id'] ?? null);
+            $draftId = $this->publicRecordId($draftCreated['record_id'] ?? null);
             $draftDetail = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
                 '/cms-api/v1/pages/resolve?path=' . rawurlencode($this->detailPath($app, $draftId)),
@@ -1017,7 +1017,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     /**
      * @param array{id: string, detail: ?Page, ...} $app
      */
-    private function detailPath(array $app, int $recordId): string
+    private function detailPath(array $app, string $recordId): string
     {
         self::assertInstanceOf(Page::class, $app['detail'] ?? null, $app['id'] . ' has no public detail page.');
         $url = self::coerceString($this->db->fetchOne('SELECT url FROM pages WHERE id = :id', ['id' => $app['detail']->getId()]));
