@@ -11,9 +11,9 @@
           "type": "object",
           "properties": {
             "record_id": {
-              "type": "integer",
-              "description": "The ID of the deleted record",
-              "minimum": 1
+              "type": "string",
+              "description": "The public id of the deleted record",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
             },
             "section_id": {
               "type": "integer",

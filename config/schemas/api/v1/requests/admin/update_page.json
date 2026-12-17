@@ -64,7 +64,7 @@
                             },
                             "requirements": {
                                 "type": ["object", "null"],
-                                "description": "Placeholder name -> regex requirement map, e.g. {\"record_id\":\"\\\\d+\"}",
+                                "description": "Placeholder name -> regex requirement map, e.g. {\"record_id\":\"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\"}",
                                 "additionalProperties": { "type": "string" }
                             },
                             "is_canonical": {

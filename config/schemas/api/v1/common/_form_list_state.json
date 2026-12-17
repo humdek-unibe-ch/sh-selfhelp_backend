@@ -275,9 +275,10 @@
         },
         "record": {
           "type": [
-            "integer",
+            "string",
             "null"
-          ]
+          ],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
         },
         "mode": {
           "type": [
@@ -375,8 +376,8 @@
         ],
         "properties": {
           "record_id": {
-            "type": "integer",
-            "minimum": 1
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
           },
           "entry_date": {
             "type": "string"
@@ -483,8 +484,8 @@
       ],
       "properties": {
         "record_id": {
-          "type": "integer",
-          "minimum": 1
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
         },
         "mode": {
           "type": "string",

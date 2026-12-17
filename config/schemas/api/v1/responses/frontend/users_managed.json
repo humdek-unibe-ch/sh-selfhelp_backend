@@ -17,9 +17,9 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "The user id to send as `on_behalf_of_user_id`."
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "The user public id to send as `on_behalf_of`."
                   },
                   "label": {
                     "type": "string",

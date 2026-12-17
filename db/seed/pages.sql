@@ -8,7 +8,7 @@ INSERT INTO `pages` (`id`, `keyword`, `url`, `id_parent_page`, `is_headless`, `n
 (30, 'agb', '/agb', NULL, 0, NULL, 300, 2, 64, 1, 1, NULL),
 (31, 'impressum', '/impressum', NULL, 0, NULL, 100, 2, 64, 1, 1, NULL),
 (32, 'disclaimer', '/disclaimer', NULL, 0, NULL, 200, 2, 64, 1, 1, NULL),
-(33, 'validate', '/validate/{user_id}/{token}', NULL, 0, NULL, NULL, 2, 64, 1, 1, NULL),
+(33, 'validate', '/validate/{token}', NULL, 0, NULL, NULL, 2, 64, 1, 1, NULL),
 (35, 'reset_password', '/reset', NULL, 0, NULL, NULL, 2, 64, 1, 1, NULL),
 (84, 'two-factor-authentication', '/two-factor-authentication', NULL, 1, NULL, NULL, 2, 64, 1, 1, NULL),
 (85, 'tpfwb-global-css', NULL, NULL, 0, NULL, NULL, 10, 63, 0, 0, NULL),

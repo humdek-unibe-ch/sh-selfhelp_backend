@@ -17,17 +17,27 @@
               "type": "array",
               "items": {
                 "type": "object",
+                "required": ["version", "created_at", "operation", "source", "actor_kind", "actor", "impersonated_by", "restored_from_version", "changed_fields", "is_checkpoint", "content_ref", "page_ref"],
                 "properties": {
+                  "version": { "type": "integer", "minimum": 1 },
+                  "created_at": { "type": "string" },
+                  "operation": { "type": "string" },
+                  "source": { "type": "string" },
                   "content_ref": { "$ref": "../common/_content_ref.json" },
                   "page_ref": { "$ref": "../common/_page_ref.json" },
                   "actor_kind": { "type": "string", "enum": ["user", "visitor", "system", "job", "on_behalf"] },
-                  "job_id": { "type": ["integer", "null"], "minimum": 1 },
-                  "impersonated_by": {
-                    "type": ["object", "null"],
-                    "required": ["id"],
-                    "properties": { "id": { "type": "integer", "minimum": 1 }, "name": { "type": ["string", "null"] } }
-                  }
-                }
+                  "actor": {
+                    "type": "object",
+                    "required": ["name", "is_self"],
+                    "properties": { "name": { "type": ["string", "null"] }, "is_self": { "type": "boolean" } },
+                    "additionalProperties": false
+                  },
+                  "impersonated_by": { "type": "null" },
+                  "restored_from_version": { "type": ["integer", "null"] },
+                  "changed_fields": { "type": "integer", "minimum": 0 },
+                  "is_checkpoint": { "type": "boolean" }
+                },
+                "additionalProperties": false
               }
             },
             "total": { "type": "integer", "minimum": 0 },

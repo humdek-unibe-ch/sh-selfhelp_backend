@@ -13,7 +13,7 @@
           "type": "object",
           "required": ["record_id", "version", "action"],
           "properties": {
-            "record_id": { "type": "integer", "minimum": 1 },
+            "record_id": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
             "version": { "type": "integer", "minimum": 1, "description": "The record's version after the action." },
             "action": { "type": "string" }
           },
