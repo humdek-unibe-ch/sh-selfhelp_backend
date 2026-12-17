@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-11 (blinding covers the Translations screen: `ActionTranslationAdapter` leaves out randomized actions); 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
+Last verified: 2026-12-17 (`retention_cleanup` also deletes `activity_events` past `activity_retention_days`; D321); 2026-12-17 (push sends to every device with the matching Firebase app key; `users.device_token` and `firebase_config` are gone, D315); 2026-12-16 (runner settings history, journal kind `scheduler_settings`, D319; tick, concurrency and per-run limit come from env; the runner row no longer holds `interval_seconds` or `max_jobs_per_run`, D316; core job `retention_cleanup`); 2026-12-11 (blinding covers the Translations screen: `ActionTranslationAdapter` leaves out randomized actions); 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -345,14 +345,16 @@ stored config is skipped with a warning and the mail still goes out (see
 
 ## Push Notification Execution
 
-Push notifications are sent through Firebase HTTP v1.
+Push notifications are sent through Firebase HTTP v1 by `NotificationJobExecutor`. Full behaviour: [push-notifications.md](push-notifications.md).
+
+When the job is created, `JobSchedulerService` writes one `scheduled_job_recipients` row with channel `notification` for its user.
 
 Requirements:
 
-- CMS preference `firebase_config` must contain a valid Firebase service account JSON string or path
-- target user must have `device_token`
+- the recipient has at least one row in `devices`
+- a live `firebase_apps` row whose `app_id` matches that device
 
-If either is missing, the job fails cleanly and is logged.
+The job sends to every device of that person, with the key of that device's app. A device whose app has no key is skipped (`no_key`). An FCM answer `UNREGISTERED` or HTTP `404` removes the device. The job succeeds when at least one device answered `ok`. There is no retry. With no device it fails with `no_device`; with devices but no matching key it fails with `no_key`. The transaction line names the counts `sent`, `no_key`, `unregistered`, `error`. The message carries `notification {title, body}` and `data {"url": <job url or "">, "job": <job public id>}`.
 
 ## Communication Preferences and Delivery Policy
 
@@ -441,12 +443,17 @@ user it is the real time; for a test participant it is the real time plus
 
 The Docker scheduler container ticks `app:scheduled-jobs:execute-due` every
 minute; the command delegates to `ScheduledJobRunnerService::runDueJobs()`, which
-owns the operational concerns (settings, interval gate, lock, run history). All
+owns the operational concerns (settings, lock, run history). All
 per-job execution still flows through the single
 `ScheduledJobExecutor::executeJob()` entrypoint.
 
-- `scheduled_job_runner_settings` — singleton row: `enabled`, `interval_seconds`
-  (min 60), `max_jobs_per_run`, `lock_ttl_seconds`, `stale_running_after_seconds`.
+- `scheduled_job_runner_settings` — singleton row: `enabled`, `lock_ttl_seconds`,
+  `stale_running_after_seconds`, `retention_max_runs`. Tick, concurrency and the
+  per-run limit are env: `SCHEDULED_JOBS_TICK_SECONDS` (60), `SCHEDULED_JOBS_CONCURRENCY`
+  (4), `SCHEDULED_JOBS_LIMIT` (50). A tick always runs.
+  `GET /admin/scheduled-jobs/runner/settings/history` (`admin.scheduled_job.read`)
+  lists the journal kind `scheduler_settings`.
+- Core recurring job `retention_cleanup` runs daily at 02:30 UTC and deletes request-log rows past `request_log_retention_days`, then `activity_events` older than `activity_retention_days` (`0` keeps activity for ever).
 - `scheduled_job_runner_runs` — one row per tick with trigger, status, counts
   (due/attempted/done/failed/skipped), timing, and `lock_acquired`.
 - **Atomic claim:** `ScheduledJobRepository::claimQueuedJobForExecution()` runs
@@ -464,13 +471,13 @@ php bin/console app:scheduled-jobs:execute-due [--limit=N] [--force] [--dry-run]
 ```
 
 - `--limit` caps jobs this tick (DB-level `setMaxResults`).
-- `--force` bypasses the enabled flag + interval gate (used by "Run now").
+- `--force` bypasses the enabled flag (used by "Run now"). When `--limit` is omitted the command uses `SCHEDULED_JOBS_LIMIT` (default 50).
 - `--dry-run` reports due counts / policy state without executing.
 - `--json` emits a machine-readable summary for health tooling.
 - `--concurrency=N` (1 to 32) runs each due job in its own child process, up to N at once, with the timeout of its
   job type. Without it the jobs run one after the other in this process. See
   [Parallel jobs and timeouts](#parallel-jobs-and-timeouts).
-- `--woken` marks a tick that follows a wake signal: the interval gate is skipped. See
+- `--woken` marks a tick that follows a wake signal: the tick runs now. See
   [Wake signal](#wake-signal-immediate-jobs-start-at-once).
 
 ```bash
@@ -491,6 +498,7 @@ Under `/cms-api/v1/admin/scheduled-jobs/runner` (see
 - `GET status` — settings, last run, queue counts, stale/health flags
   (`admin.scheduled_job.read`).
 - `PUT settings`, `POST enable`, `POST disable` (`admin.scheduled_job.manage`).
+- `GET settings/history` — journal kind `scheduler_settings` (`admin.scheduled_job.read`).
 - `POST run-now` — `runDueJobs(trigger: manual, force: true)`
   (`admin.scheduled_job.execute`).
 
@@ -508,8 +516,8 @@ due now does not wait for the next tick.
   timeout instead, so the scheduler keeps its pace.
 - **Entrypoints.** `docker/scheduler/entrypoint.sh` and `docker/scheduler/prod-entrypoint.sh` run `execute-due`,
   then `wait --timeout="${SCHEDULED_JOBS_TICK_SECONDS:-60}"`, and start again. After `woken` the next `execute-due`
-  gets `--woken`, which skips the interval gate (the enabled flag, the lock and `max_jobs_per_run` still apply). An
-  immediate job therefore starts within about two seconds; jobs that are due later still run at the ticks.
+  gets `--woken`. The enabled flag and the lock still apply; the per-run limit is `SCHEDULED_JOBS_LIMIT`. An
+  immediate job therefore starts within about two seconds; jobs that are due later still run at the ticks. A tick always runs.
 - **Configuration.** The list name is the parameter `tpfwb.scheduled_jobs.wake_key`
   (`config/packages/scheduled_jobs.yaml`); the test environment appends the `TEST_TOKEN` of the test database, so
   parallel test runs on one Redis do not wake each other. The meaning of `SCHEDULED_JOBS_TICK_SECONDS` did not
@@ -650,7 +658,7 @@ Check:
 - is the job `delivery_unknown`? It was started and never finished; nothing sends it again until an administrator decides
   (`resolve-delivery`).
 - does the email job have valid recipients?
-- does the notification job have `device_token` and valid Firebase config?
+- does the notification job have a device and a Firebase key for that device's `app_id`? (`no_device` / `no_key` in the transaction)
 - is cron running `app:scheduled-jobs:execute-due`?
 
 ## Files to Know

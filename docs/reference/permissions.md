@@ -110,6 +110,32 @@ Screens:
 
 - none
 
+## `admin.activity.read`
+
+See participants' activity and its setup
+
+Routes:
+
+- `GET /admin/activity/events`
+- `GET /admin/activity/export`
+- `GET /admin/activity/settings`
+
+Screens:
+
+- none
+
+## `admin.activity.update`
+
+Change how participant activity is recorded
+
+Routes:
+
+- `PUT /admin/activity/settings`
+
+Screens:
+
+- none
+
 ## `admin.analytics.read`
 
 Read dashboard analytics (page views, today operations)
@@ -160,6 +186,7 @@ Can read assets
 Routes:
 
 - `GET /admin/asset-folders`
+- `GET /admin/asset-folders/{folderId}/history`
 - `GET /admin/assets`
 - `POST /admin/assets/export`
 - `GET /admin/assets/{assetId}`
@@ -280,6 +307,7 @@ Routes:
 - `GET /admin/cms-apps`
 - `GET /admin/cms-apps/by-slug/{slug}`
 - `GET /admin/cms-apps/{id}`
+- `GET /admin/cms-apps/{id}/history`
 
 Screens:
 
@@ -351,6 +379,8 @@ Routes:
 - `POST /admin/data/query-preview`
 - `GET /admin/data/tables`
 - `POST /admin/data/tables/bulk-export`
+- `GET /admin/data/tables/{tableId}/columns/{columnId}/history`
+- `GET /admin/data/tables/{tableId}/history`
 - `POST /admin/data/tables/{tableId}/records/{recordId}/exclude`
 - `POST /admin/data/tables/{tableId}/records/{recordId}/include`
 - `GET /admin/data/tables/{tableName}/column-names`
@@ -470,6 +500,7 @@ Routes:
 
 - `GET /admin/languages`
 - `GET /admin/languages/{id}`
+- `GET /admin/languages/{id}/history`
 - `GET /admin/translations/entries`
 - `GET /admin/translations/export`
 - `POST /admin/translations/import/preview`
@@ -645,6 +676,7 @@ Routes:
 - `GET /admin/pages/{page_id}/sections`
 - `GET /admin/pages/{page_id}/sections/{parent_section_id}/sections`
 - `GET /admin/pages/{page_id}/sections/{section_id}`
+- `GET /admin/pages/{page_id}/settings-history`
 - `GET /admin/translations/entries`
 - `GET /admin/translations/export`
 - `POST /admin/translations/import/preview`
@@ -800,6 +832,7 @@ Routes:
 - `GET /admin/plugins/{pluginId}/health`
 - `GET /admin/plugins/{pluginId}/settings`
 - `PUT /admin/plugins/{pluginId}/settings`
+- `GET /admin/plugins/{pluginId}/settings/history`
 
 Screens:
 
@@ -812,6 +845,34 @@ Execute the destructive plugin purge operation.
 Routes:
 
 - `POST /admin/plugins/{pluginId}/purge`
+
+Screens:
+
+- none
+
+## `admin.push.read`
+
+See the Firebase apps that send push
+
+Routes:
+
+- `GET /admin/push/apps`
+- `GET /admin/push/apps/{id}/history`
+
+Screens:
+
+- none
+
+## `admin.push.update`
+
+Add, change and remove Firebase apps that send push
+
+Routes:
+
+- `POST /admin/push/apps`
+- `DELETE /admin/push/apps/{id}`
+- `PUT /admin/push/apps/{id}`
+- `POST /admin/push/apps/{id}/restore`
 
 Screens:
 
@@ -838,6 +899,7 @@ Routes:
 - `GET /admin/registration-codes`
 - `GET /admin/registration-codes/export`
 - `GET /admin/registration-codes/stats`
+- `GET /admin/registration-codes/{id}/history`
 
 Screens:
 
@@ -976,6 +1038,7 @@ Routes:
 
 - `GET /admin/attention`
 - `GET /admin/scheduled-jobs`
+- `GET /admin/scheduled-jobs/runner/settings/history`
 - `GET /admin/scheduled-jobs/runner/status`
 - `GET /admin/scheduled-jobs/stats`
 - `GET /admin/scheduled-jobs/types`
@@ -1158,6 +1221,7 @@ Routes:
 - `GET /admin/users/stats`
 - `GET /admin/users/{userId}`
 - `GET /admin/users/{userId}/groups`
+- `GET /admin/users/{userId}/history`
 - `GET /admin/users/{userId}/memberships/history`
 - `GET /admin/users/{userId}/roles`
 - `GET /admin/users/{userId}/timeline`
