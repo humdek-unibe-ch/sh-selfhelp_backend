@@ -155,7 +155,7 @@ class DataQueryHydrator extends BaseService
     private function metaRows(array $ids, string $timezone, bool $marks = false): array
     {
         $rows = $this->connection()->fetchAllAssociative(
-            'SELECT r.id AS record_id, r.`timestamp` AS entry_date_utc, r.id_users,'
+            'SELECT r.id AS record_id, r.public_id, r.`timestamp` AS entry_date_utc, r.id_users, u.public_id AS owner_public_id,'
             . ' u.`name` AS user_name, (SELECT MIN(vc.code) FROM validation_codes vc WHERE vc.id_users = u.id) AS user_code,'
             . ' r.id_action_trigger_types, l.lookup_code AS triggerType'
             . ($marks

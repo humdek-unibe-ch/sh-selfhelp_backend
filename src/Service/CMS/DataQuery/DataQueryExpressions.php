@@ -24,6 +24,7 @@ class DataQueryExpressions
     /** Row fields a filter or sort may name besides the table's columns. */
     public const ROW_FIELDS = [
         'record_id' => ['expr' => 'r.id', 'type' => 'number'],
+        'public_id' => ['expr' => 'r.public_id', 'type' => 'text'],
         'id_users' => ['expr' => 'r.id_users', 'type' => 'number'],
         'id_action_trigger_types' => ['expr' => 'r.id_action_trigger_types', 'type' => 'number'],
         'entry_date' => ['expr' => 'r.`timestamp`', 'type' => 'datetime'],

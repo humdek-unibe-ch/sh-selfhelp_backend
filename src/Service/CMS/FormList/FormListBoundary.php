@@ -11,11 +11,13 @@ namespace App\Service\CMS\FormList;
 
 use App\Entity\Page;
 use App\Exception\ServiceException;
+use App\Repository\DataRowRepository;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataRevision\LockedRecord;
 use App\Service\CMS\Effective\EffectivePage;
+use App\Service\Core\PublicId;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -41,6 +43,7 @@ class FormListBoundary
         private readonly FormListContextResolver $resolver,
         private readonly FormListStateService $state,
         private readonly DataQueryEngine $engine,
+        private readonly DataRowRepository $rows,
     ) {
     }
 
@@ -81,9 +84,13 @@ class FormListBoundary
      *
      * @return array<string, mixed>|null
      */
-    public function find(FormListContext $ctx, int $recordId, ?DataFilterGroup $when = null): ?array
+    public function find(FormListContext $ctx, string $recordPublicId, ?DataFilterGroup $when = null): ?array
     {
-        if ($ctx->tableId === null) {
+        if ($ctx->tableId === null || !PublicId::isValid($recordPublicId)) {
+            return null;
+        }
+        $recordId = $this->rows->findIdByPublicId($recordPublicId);
+        if ($recordId === null) {
             return null;
         }
 

@@ -35,52 +35,43 @@ class UserValidationController extends AbstractController
         private readonly UserValidationCompletionService $completionService,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
     ) {
     }
 
     /**
      * Check if validation token is valid before showing the form
      *
-     * @route /validate/{user_id}/{token}
+     * @route /validate/{token}
      * @method GET
      */
     public function validateToken(Request $request): JsonResponse
     {
-        $userId = 0;
         $token = '';
         try {
-            // Get route parameters from request attributes
-            $userIdRaw = $request->attributes->get('user_id');
-            $userId = is_numeric($userIdRaw) ? (int) $userIdRaw : 0;
             $tokenRaw = $request->attributes->get('token');
             $token = is_string($tokenRaw) ? $tokenRaw : '';
 
-            // Validate parameters
-            if (!$userId || !$token) {
-                return $this->responseFormatter->formatError('invalid_route_parameters', Response::HTTP_BAD_REQUEST, messageKey: 'server.validation.invalid_route_parameters');
+            if ($token === '') {
+                throw ServiceException::keyed('validation_token_invalid', 'server.validation.invalid_token', Response::HTTP_NOT_FOUND);
             }
 
-            // Find the user and check that the token is the one stored for them (404 / 400)
-            $user = $this->userValidationService->requireUserForToken($userId, $token);
+            $user = $this->userValidationService->requireUserForToken($token);
 
-            // Token is valid, return user information for form display
             return $this->responseFormatter->formatSuccess([
-                'user_id' => $userId,
+                'user_id' => $user->getId(),
                 'email' => $user->getEmail(),
                 'name' => $user->getName(),
                 'token_valid' => true,
-                'message' => 'Token is valid. You can proceed with account setup.'
+                'message' => 'Token is valid. You can proceed with account setup.',
             ], 'responses/auth/validate_token', Response::HTTP_OK, false);
-
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
             $this->logger->error('Token validation check error', [
-                'userId' => $userId,
-                'token' => substr($token, 0, 8) . '...', // Log only first 8 chars for security
+                'token' => substr($token, 0, 8) . '...',
                 'exception' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return $this->responseFormatter->formatError('check_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.validation.check_failed');
@@ -90,7 +81,7 @@ class UserValidationController extends AbstractController
     /**
      * Complete user validation with password, name and additional form inputs
      *
-     * @route /validate/{user_id}/{token}/complete
+     * @route /validate/{token}/complete
      * @method POST
      *
      * Additional validation-form inputs are saved through `DataService` so they
@@ -98,41 +89,31 @@ class UserValidationController extends AbstractController
      */
     public function completeValidation(Request $request): JsonResponse
     {
-        $userId = 0;
         $token = '';
         try {
-            // Get route parameters from request attributes
-            $userIdRaw = $request->attributes->get('user_id');
-            $userId = is_numeric($userIdRaw) ? (int) $userIdRaw : 0;
             $tokenRaw = $request->attributes->get('token');
             $token = is_string($tokenRaw) ? $tokenRaw : '';
 
-            // Validate parameters
-            if (!$userId || !$token) {
-                return $this->responseFormatter->formatError('invalid_route_parameters', Response::HTTP_BAD_REQUEST, messageKey: 'server.validation.invalid_route_parameters');
+            if ($token === '') {
+                throw ServiceException::keyed('validation_token_invalid', 'server.validation.invalid_token', Response::HTTP_NOT_FOUND);
             }
 
-            // Validate request against JSON schema
             $data = $this->validateRequest($request, 'requests/auth/complete_validation', $this->jsonSchemaValidationService);
 
-            // Extract user data
             $password = $this->asStringField($data, 'password');
             $name = $this->asStringOrNullField($data, 'name');
             $formInputs = $this->asArrayField($data, 'form_inputs');
             $sectionId = $this->asIntOrNullField($data, 'section_id');
 
-            // Activates the account, sets password and name, saves the extra form inputs
-            $user = $this->completionService->complete($userId, $token, $password, $name, $formInputs, $sectionId);
+            $user = $this->completionService->complete($token, $password, $name, $formInputs, $sectionId);
 
             return $this->responseFormatter->formatSuccess([
                 'message' => 'Account validation completed successfully',
-                'user_id' => $userId,
+                'user_id' => $user->getId(),
                 'email' => $user->getEmail(),
-                'name' => $user->getName()
+                'name' => $user->getName(),
             ], 'responses/auth/complete_validation', Response::HTTP_OK, true);
-
         } catch (RequestValidationException $e) {
-            // Let the ApiExceptionListener handle this
             throw $e;
         } catch (\InvalidArgumentException $e) {
             $this->logger->info('Complete validation refused', ['exception' => $e->getMessage()]);
@@ -141,10 +122,9 @@ class UserValidationController extends AbstractController
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
             $this->logger->error('Complete validation error', [
-                'userId' => $userId,
                 'token' => substr($token, 0, 8) . '...',
                 'exception' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return $this->responseFormatter->formatError('complete_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.validation.complete_failed');

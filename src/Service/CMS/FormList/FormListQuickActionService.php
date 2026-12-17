@@ -51,10 +51,10 @@ class FormListQuickActionService extends BaseService
     }
 
     /**
-     * @return array{record_id: int, version: int, action: string}
+     * @return array{record_id: string, version: int, action: string}
      * @throws ServiceException 401 guest, 403 not allowed, 404 record or action unknown, 409 stale version or condition no longer holds, 422 a value the form refuses
      */
-    public function run(FormListContext $ctx, string $actionId, int $recordId, int $expectedVersion): array
+    public function run(FormListContext $ctx, string $actionId, string $recordPublicId, int $expectedVersion): array
     {
         $config = $ctx->config;
         // Quick actions are independent of "Allow edit" (the form modal): a
@@ -78,10 +78,11 @@ class FormListQuickActionService extends BaseService
         }
 
         // Inside the dataset: the same answer for another table, another owner, outside the filter, deleted and missing.
-        $row = $this->boundary->find($ctx, $recordId);
+        $row = $this->boundary->find($ctx, $recordPublicId);
         if ($row === null) {
             throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
+        $recordId = $this->asInt($row['record_id'] ?? null);
 
         $isOwn = $this->asIntOrNull($row['id_users'] ?? null) === $ctx->userId;
         $mayUpdateForeign = !$config->ownEntriesOnly && !$isOwn
@@ -92,7 +93,7 @@ class FormListQuickActionService extends BaseService
 
         // The condition is checked on the stored record, not on what the client saw.
         if (!$action->when->isEmpty() && !$this->boundary->contains($ctx, $recordId, $action->when)) {
-            throw $this->notAvailable($recordId);
+            throw $this->notAvailable($recordPublicId);
         }
 
         $assignments = $this->assignments($ctx, $ctx->tableId, $action);
@@ -101,10 +102,10 @@ class FormListQuickActionService extends BaseService
         }
 
         $inDataset = $this->boundary->guard($ctx);
-        $guard = function (LockedRecord $locked) use ($inDataset, $ctx, $action, $recordId): void {
+        $guard = function (LockedRecord $locked) use ($inDataset, $ctx, $action, $recordId, $recordPublicId): void {
             $inDataset($locked);
             if (!$action->when->isEmpty() && !$this->boundary->contains($ctx, $recordId, $action->when)) {
-                throw $this->notAvailable($recordId);
+                throw $this->notAvailable($recordPublicId);
             }
         };
 
@@ -124,19 +125,19 @@ class FormListQuickActionService extends BaseService
         }
 
         return [
-            'record_id' => $savedId,
+            'record_id' => $recordPublicId,
             'version' => $this->dataService->getRecordVersion($savedId),
             'action' => $action->id,
         ];
     }
 
-    private function notAvailable(int $recordId): ServiceException
+    private function notAvailable(string $recordPublicId): ServiceException
     {
         return ServiceException::keyed(
             'action_not_available',
             'server.form_list.action_not_available',
             Response::HTTP_CONFLICT,
-            ['reason' => 'action_not_available', 'record_id' => $recordId],
+            ['reason' => 'action_not_available', 'record_id' => $recordPublicId],
         );
     }
 

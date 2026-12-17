@@ -8,7 +8,10 @@
 namespace App\Service\CMS\FormWrite;
 
 use App\Exception\ServiceException;
+use App\Repository\DataRowRepository;
+use App\Repository\UserRepository;
 use App\Service\CMS\DataService;
+use App\Service\Core\PublicId;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -18,6 +21,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FormRequestValues
 {
+    public function __construct(
+        private readonly DataRowRepository $dataRows,
+        private readonly UserRepository $users,
+    ) {
+    }
+
     /**
      * An id of the request: a whole number of 1 or more, as an integer or as digits of a multipart text.
      *
@@ -36,47 +45,64 @@ class FormRequestValues
     }
 
     /**
-     * The `on_behalf_of_user_id` of the request (contract C6): absent is null; a present value is a whole number of 1 or
-     * more, as a number or as the digits of a multipart text. Nothing is coerced, so a malformed value can never turn
-     * into "no participant" and let the write run as the person's own.
+     * The `on_behalf_of` of the request (contract C6): absent is null; a present value is a public id.
+     * Nothing is coerced, so a malformed value can never turn into "no participant".
      *
-     * @throws ServiceException 400 `invalid_on_behalf_of_user_id` when a value is present and malformed
+     * @throws ServiceException 400 `request_invalid` when a value is present and malformed
      */
-    public function onBehalfIdOf(mixed $value): ?int
+    public function onBehalfOf(mixed $value): ?string
     {
         if ($value === null) {
             return null;
         }
-        if (is_int($value) && $value >= 1) {
+        if (is_string($value) && PublicId::isValid($value)) {
             return $value;
-        }
-        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
-            return (int) $value;
         }
 
         throw ServiceException::withText(
-            'invalid_on_behalf_of_user_id',
-            'on_behalf_of_user_id must be a user number.',
+            'request_invalid',
+            'on_behalf_of must be a public id.',
             Response::HTTP_BAD_REQUEST,
-            ['reason' => 'invalid_on_behalf_of_user_id'],
+            ['reason' => 'request_invalid'],
         );
     }
 
     /**
-     * The id of a record named by `update_based_on.record_id`.
+     * The public id of a record named by `update_based_on.record_id` or a delete body.
      *
-     * @throws ServiceException 400 when it is not a whole number of 1 or more
+     * @throws ServiceException 400 `request_invalid` when it is not a public id
      */
-    public function recordIdOf(mixed $value): int
+    public function recordIdOf(mixed $value): string
     {
-        if (is_int($value) && $value > 0) {
+        if (is_string($value) && PublicId::isValid($value)) {
             return $value;
         }
-        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
-            return (int) $value;
-        }
 
-        throw ServiceException::withText('unsupported_target_selection', 'update_based_on.record_id must be a record number.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
+        throw ServiceException::withText('request_invalid', 'record_id must be a public id.', Response::HTTP_BAD_REQUEST, ['reason' => 'request_invalid']);
+    }
+
+    /**
+     * The integer user id of a public id, or null when none exists.
+     */
+    public function userIdOfPublicId(string $publicId): ?int
+    {
+        return $this->users->findIdByPublicId($publicId);
+    }
+
+    /**
+     * The integer record id of a public id, or null when none exists.
+     */
+    public function recordIdOfPublicId(string $publicId): ?int
+    {
+        return $this->dataRows->findIdByPublicId($publicId);
+    }
+
+    /**
+     * The public id of an internal record, or null when none exists.
+     */
+    public function publicIdOfRecord(int $recordId): ?string
+    {
+        return $this->dataRows->findPublicIdById($recordId);
     }
 
     /**

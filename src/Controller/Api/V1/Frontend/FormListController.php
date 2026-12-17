@@ -154,7 +154,7 @@ class FormListController extends AbstractController
     /**
      * Body: `page_id`, `expected_version` (the version the client last received).
      */
-    public function quickAction(Request $request, int $section_id, int $record_id, string $action_id): JsonResponse
+    public function quickAction(Request $request, int $section_id, string $record_id, string $action_id): JsonResponse
     {
         try {
             $body = $this->validateRequest($request, 'requests/frontend/list_quick_action', $this->schemas);
@@ -170,7 +170,7 @@ class FormListController extends AbstractController
     /**
      * Query: `page_id`, `page`, `page_size`.
      */
-    public function history(Request $request, int $section_id, int $record_id): JsonResponse
+    public function history(Request $request, int $section_id, string $record_id): JsonResponse
     {
         try {
             $query = $request->query->all();
@@ -191,7 +191,7 @@ class FormListController extends AbstractController
     /**
      * Query: `page_id`.
      */
-    public function version(Request $request, int $section_id, int $record_id, int $version): JsonResponse
+    public function version(Request $request, int $section_id, string $record_id, int $version): JsonResponse
     {
         try {
             $query = $request->query->all();
@@ -212,7 +212,7 @@ class FormListController extends AbstractController
     /**
      * Query: `page_id`, `from`, `to` (versions).
      */
-    public function compare(Request $request, int $section_id, int $record_id): JsonResponse
+    public function compare(Request $request, int $section_id, string $record_id): JsonResponse
     {
         try {
             $query = $request->query->all();
@@ -239,7 +239,7 @@ class FormListController extends AbstractController
      * Body: `page_id`, `version`, `expected_version` (required unless `dry_run`),
      * `field_keys` (restore only these fields), `dry_run`.
      */
-    public function restore(Request $request, int $section_id, int $record_id): JsonResponse
+    public function restore(Request $request, int $section_id, string $record_id): JsonResponse
     {
         try {
             $body = $this->validateRequest($request, 'requests/frontend/list_restore', $this->schemas);
@@ -270,7 +270,7 @@ class FormListController extends AbstractController
      * multi-file field, default 0). Access is the history access of the record;
      * a version's file is never public.
      */
-    public function versionFile(Request $request, int $section_id, int $record_id, int $version, string $field_key): Response
+    public function versionFile(Request $request, int $section_id, string $record_id, int $version, string $field_key): Response
     {
         try {
             $query = $request->query->all();
@@ -302,7 +302,7 @@ class FormListController extends AbstractController
      * `index` (default 0), `language_id`, `preview`. Access follows the page
      * and the list boundary (F165); never reveals a hidden page or record.
      */
-    public function currentFile(Request $request, int $section_id, int $record_id, string $field_key): Response
+    public function currentFile(Request $request, int $section_id, string $record_id, string $field_key): Response
     {
         try {
             $query = $request->query->all();

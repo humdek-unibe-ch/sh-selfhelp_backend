@@ -22,6 +22,7 @@ use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Text\TextKey;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -92,7 +93,7 @@ class CmsAppWizardPlan extends BaseService
             'role' => $role,
             'is_detail' => $isDetail,
             'path_pattern' => $url,
-            'requirements' => $isDetail ? [$recordParam => '\\d+'] : null,
+            'requirements' => $isDetail ? [$recordParam => PublicId::PATTERN] : null,
         ];
     }
 

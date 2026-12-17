@@ -9,6 +9,7 @@ namespace App\Service\Action;
 
 use App\Entity\DataRow;
 use App\Entity\DataTable;
+use App\Repository\UserRepository;
 
 /**
  * Builds the normalized trigger context passed into the action runtime.
@@ -18,6 +19,11 @@ use App\Entity\DataTable;
  */
 class ActionContextBuilderService
 {
+    public function __construct(
+        private readonly UserRepository $users,
+    ) {
+    }
+
     /**
      * @param array<string, mixed> $submittedValues
      *   The values of the record version that triggered the action (or what a trigger without a record knows).
@@ -40,8 +46,8 @@ class ActionContextBuilderService
         array $extra = [],
     ): ActionTriggerContext {
         $normalizedValues = $submittedValues;
-        $normalizedValues['record_id'] = $dataRow?->getId();
-        $normalizedValues['id_users'] = $userId;
+        $normalizedValues['record_id'] = $dataRow?->getPublicId();
+        $normalizedValues['id_users'] = $userId === null ? null : $this->users->findPublicIdById($userId);
         $normalizedValues['trigger_type'] = $triggerType;
 
         return new ActionTriggerContext(

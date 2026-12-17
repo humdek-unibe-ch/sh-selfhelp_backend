@@ -48,7 +48,7 @@ final class ManagedUsersService
      * @param list<int>|null $groupIds only users of these groups; null: every managed user; an empty list: nobody
      * @param int $page 1 or more
      * @param int $pageSize 1 to {@see self::MAX_PAGE_SIZE}; a larger value is cut to the maximum
-     * @return array{items: list<array{id: int, label: string}>, total: int, page: int, page_size: int}
+     * @return array{items: list<array{id: string, label: string}>, total: int, page: int, page_size: int}
      */
     public function search(int $callerId, ?string $search, ?array $groupIds, int $page, int $pageSize): array
     {
@@ -95,7 +95,7 @@ final class ManagedUsersService
 
         $rows = $this->connection->fetchAllAssociative(
             sprintf(
-                'SELECT u.id, %s AS label FROM users u WHERE %s ORDER BY label ASC, u.id ASC LIMIT %d OFFSET %d',
+                'SELECT u.id, u.public_id, %s AS label FROM users u WHERE %s ORDER BY label ASC, u.id ASC LIMIT %d OFFSET %d',
                 UserLabel::sql('u'),
                 $whereSql,
                 $pageSize,
@@ -107,10 +107,10 @@ final class ManagedUsersService
 
         $items = [];
         foreach ($rows as $row) {
-            $id = $row['id'] ?? null;
+            $id = $row['public_id'] ?? null;
             $label = $row['label'] ?? null;
-            if ((is_int($id) || (is_string($id) && ctype_digit($id))) && is_string($label)) {
-                $items[] = ['id' => (int) $id, 'label' => $label];
+            if (is_string($id) && $id !== '' && is_string($label)) {
+                $items[] = ['id' => $id, 'label' => $label];
             }
         }
 

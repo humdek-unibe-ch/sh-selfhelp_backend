@@ -37,7 +37,7 @@ final class Version20261114191922 extends AbstractMigration
     {
         $requirements = json_encode([
             'section_id' => '\\d+',
-            'record_id' => '\\d+',
+            'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',
             'field_key' => '[A-Za-z0-9_]+',
         ], JSON_THROW_ON_ERROR);
 

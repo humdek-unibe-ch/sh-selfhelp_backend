@@ -106,6 +106,42 @@ final readonly class DataQuery
     }
 
     /**
+     * A query of one table narrowed to the record with this public id.
+     */
+    public static function forPublicRecord(int $tableId, string $publicId): self
+    {
+        return (new self(tableId: $tableId))->forRecordByPublicId($publicId);
+    }
+
+    /**
+     * The same query narrowed to the record with this public id.
+     */
+    public function forRecordByPublicId(string $publicId): self
+    {
+        return new self(
+            tableId: $this->tableId,
+            ownerScope: $this->ownerScope,
+            userId: $this->userId,
+            filter: new DataFilterGroup(DataFilterGroup::MODE_AND, [
+                ...($this->filter->mode === DataFilterGroup::MODE_AND ? $this->filter->children : [$this->filter]),
+                new DataFilter('public_id', DataFilter::OP_EQ, $publicId),
+            ]),
+            search: null,
+            sorts: [],
+            limit: 1,
+            offset: 0,
+            columns: $this->columns,
+            excludeDeleted: $this->excludeDeleted,
+            languageId: $this->languageId,
+            allLanguages: $this->allLanguages,
+            timezone: $this->timezone,
+            withTotal: false,
+            optionalColumns: $this->optionalColumns,
+            analysis: $this->analysis,
+        );
+    }
+
+    /**
      * The same query with another page window.
      */
     public function withPage(?int $limit, int $offset): self

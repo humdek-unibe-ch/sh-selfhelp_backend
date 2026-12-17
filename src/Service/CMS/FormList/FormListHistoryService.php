@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace App\Service\CMS\FormList;
 
 use App\Exception\ServiceException;
+use App\Repository\DataRowRepository;
 use App\Service\CMS\DataQuery\DataQuery;
+use App\Service\Core\PublicId;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryExpressions;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
@@ -18,6 +20,7 @@ use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataRevision\RestorePlan;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataWrite\RecordRestoreService;
+use App\Service\Revision\RevisionJournalReader;
 use App\Service\CMS\Effective\FormInputValidator;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -46,28 +49,38 @@ class FormListHistoryService extends BaseService
         private readonly DataAccessSecurityService $security,
         private readonly FormListBoundary $boundary,
         private readonly FormInputValidator $validator,
+        private readonly DataRowRepository $rows,
+        private readonly RevisionJournalReader $journal,
     ) {
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function versions(FormListContext $ctx, int $recordId, int $page, int $pageSize): array
+    public function versions(FormListContext $ctx, string $recordPublicId, int $page, int $pageSize): array
     {
-        $access = $this->access($ctx, $recordId);
+        $access = $this->access($ctx, $recordPublicId);
+        $recordId = $this->internalId($recordPublicId);
 
-        return $this->history->history($recordId, $page, min(max($pageSize, 1), 100), $access['fields']);
+        return $this->withPublicHeaders(
+            $this->history->history($recordId, $page, min(max($pageSize, 1), 100), $access['fields']),
+            $ctx,
+        );
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function version(FormListContext $ctx, int $recordId, int $version): array
+    public function version(FormListContext $ctx, string $recordPublicId, int $version): array
     {
-        $access = $this->access($ctx, $recordId, $version);
+        $access = $this->access($ctx, $recordPublicId, $version);
+        $recordId = $this->internalId($recordPublicId);
 
-        return $this->withHistoricalFileUrls($ctx, $recordId, [
-            'revision' => $this->history->revision($recordId, $version, $access['fields']),
+        $detail = $this->history->revision($recordId, $version, $access['fields']);
+        $detail['revision'] = $this->journal->publicHeaderItem($detail['revision'], $ctx->userId ?? 0);
+
+        return $this->withHistoricalFileUrls($ctx, $recordPublicId, [
+            'revision' => $detail,
             'state' => $this->history->state($recordId, $version, $access['fields']),
         ], $version);
     }
@@ -75,13 +88,14 @@ class FormListHistoryService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    public function compare(FormListContext $ctx, int $recordId, int $from, int $to): array
+    public function compare(FormListContext $ctx, string $recordPublicId, int $from, int $to): array
     {
-        $access = $this->access($ctx, $recordId, $to);
+        $access = $this->access($ctx, $recordPublicId, $to);
+        $recordId = $this->internalId($recordPublicId);
 
         return $this->withHistoricalFileUrls(
             $ctx,
-            $recordId,
+            $recordPublicId,
             $this->history->compare($recordId, $from, $to, $access['fields']),
             $to,
         );
@@ -94,9 +108,10 @@ class FormListHistoryService extends BaseService
      * @return array<string, mixed>
      * @throws ServiceException 403 not allowed, 404 record or version unknown, 409 stale, 422 blocked
      */
-    public function restore(FormListContext $ctx, int $recordId, int $version, ?array $fieldKeys, ?int $expectedVersion, bool $dryRun): array
+    public function restore(FormListContext $ctx, string $recordPublicId, int $version, ?array $fieldKeys, ?int $expectedVersion, bool $dryRun): array
     {
-        $access = $this->access($ctx, $recordId, $version);
+        $access = $this->access($ctx, $recordPublicId, $version);
+        $recordId = $this->internalId($recordPublicId);
         if (!$access['can_update']) {
             throw ServiceException::keyed('operation_disabled', 'server.form_list.restore_forbidden', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
         }
@@ -112,7 +127,7 @@ class FormListHistoryService extends BaseService
                 'expected_version_required',
                 'server.form_list.expected_version_required',
                 Response::HTTP_BAD_REQUEST,
-                ['reason' => 'expected_version_required', 'record_id' => $recordId],
+                ['reason' => 'expected_version_required', 'record_id' => $recordPublicId],
             );
         }
         // A restore changes what the caller can read about in the history and nothing else: a field the list and
@@ -129,7 +144,10 @@ class FormListHistoryService extends BaseService
                 $plan = $plan->withBlockers($this->validator->restoreBlockers($ctx->form, $plan));
             }
 
-            return ['dry_run' => true, 'restorable' => $plan->isRestorable()] + $plan->toClient($this->history);
+            $client = ['dry_run' => true, 'restorable' => $plan->isRestorable()] + $plan->toClient($this->history);
+            $client['record_id'] = $recordPublicId;
+
+            return $client;
         }
 
         $form = $ctx->form;
@@ -147,7 +165,7 @@ class FormListHistoryService extends BaseService
             ),
         );
 
-        return ['dry_run' => false, 'record_id' => $recordId, 'restored_from_version' => $version, 'version' => $newVersion];
+        return ['dry_run' => false, 'record_id' => $recordPublicId, 'restored_from_version' => $version, 'version' => $newVersion];
     }
 
     /**
@@ -180,7 +198,7 @@ class FormListHistoryService extends BaseService
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */
-    private function withHistoricalFileUrls(FormListContext $ctx, int $recordId, array $payload, int $versionHint): array
+    private function withHistoricalFileUrls(FormListContext $ctx, string $recordPublicId, array $payload, int $versionHint): array
     {
         $state = $payload['state'] ?? null;
         if (is_array($state)) {
@@ -188,7 +206,7 @@ class FormListHistoryService extends BaseService
             $fields = $state['fields'] ?? null;
             if (is_array($fields)) {
                 $payload['state'] = $state + [
-                    'fields' => $this->filesWithUrls($ctx, $recordId, $fields, $version),
+                    'fields' => $this->filesWithUrls($ctx, $recordPublicId, $fields, $version),
                 ];
             }
         }
@@ -197,7 +215,7 @@ class FormListHistoryService extends BaseService
         if (is_array($changes)) {
             $from = $this->asInt($payload['from_version'] ?? $versionHint);
             $to = $this->asInt($payload['to_version'] ?? $versionHint);
-            $payload['changes'] = $this->changeFilesWithUrls($ctx, $recordId, $changes, $from, $to);
+            $payload['changes'] = $this->changeFilesWithUrls($ctx, $recordPublicId, $changes, $from, $to);
         }
 
         return $payload;
@@ -207,7 +225,7 @@ class FormListHistoryService extends BaseService
      * @param list<mixed>|array<mixed> $fields
      * @return list<array<string, mixed>>
      */
-    private function filesWithUrls(FormListContext $ctx, int $recordId, array $fields, int $version): array
+    private function filesWithUrls(FormListContext $ctx, string $recordPublicId, array $fields, int $version): array
     {
         $out = [];
         foreach ($fields as $field) {
@@ -219,7 +237,7 @@ class FormListHistoryService extends BaseService
             if (($entry['kind'] ?? '') === 'file' && is_array($entry['files'] ?? null)) {
                 $entry['files'] = $this->attachUrls(
                     $ctx,
-                    $recordId,
+                    $recordPublicId,
                     $this->asString($entry['field_key'] ?? ''),
                     $this->asInt($entry['language_id'] ?? DataQuery::NO_LANGUAGE),
                     $entry['files'],
@@ -236,7 +254,7 @@ class FormListHistoryService extends BaseService
      * @param list<mixed>|array<mixed> $changes
      * @return list<array<string, mixed>>
      */
-    private function changeFilesWithUrls(FormListContext $ctx, int $recordId, array $changes, int $from, int $to): array
+    private function changeFilesWithUrls(FormListContext $ctx, string $recordPublicId, array $changes, int $from, int $to): array
     {
         $out = [];
         foreach ($changes as $change) {
@@ -249,10 +267,10 @@ class FormListHistoryService extends BaseService
                 $fieldKey = $this->asString($entry['field_key'] ?? '');
                 $languageId = $this->asInt($entry['language_id'] ?? DataQuery::NO_LANGUAGE);
                 if (is_array($entry['before_files'] ?? null)) {
-                    $entry['before_files'] = $this->attachUrls($ctx, $recordId, $fieldKey, $languageId, $entry['before_files'], $from);
+                    $entry['before_files'] = $this->attachUrls($ctx, $recordPublicId, $fieldKey, $languageId, $entry['before_files'], $from);
                 }
                 if (is_array($entry['after_files'] ?? null)) {
-                    $entry['after_files'] = $this->attachUrls($ctx, $recordId, $fieldKey, $languageId, $entry['after_files'], $to);
+                    $entry['after_files'] = $this->attachUrls($ctx, $recordPublicId, $fieldKey, $languageId, $entry['after_files'], $to);
                 }
             }
             $out[] = $entry;
@@ -267,7 +285,7 @@ class FormListHistoryService extends BaseService
      */
     private function attachUrls(
         FormListContext $ctx,
-        int $recordId,
+        string $recordPublicId,
         string $fieldKey,
         int $languageId,
         array $files,
@@ -282,9 +300,9 @@ class FormListHistoryService extends BaseService
             $entry = $file;
             if (($entry['available'] ?? false) === true) {
                 $entry['url'] = sprintf(
-                    '/lists/%d/records/%d/versions/%d/files/%s?page_id=%d&file_language=%d&index=%d',
+                    '/lists/%d/records/%s/versions/%d/files/%s?page_id=%d&file_language=%d&index=%d',
                     $ctx->config->sectionId,
-                    $recordId,
+                    rawurlencode($recordPublicId),
                     $version,
                     rawurlencode($fieldKey),
                     $ctx->pageId,
@@ -305,9 +323,10 @@ class FormListHistoryService extends BaseService
      * @return array{absolutePath: string, name: string}
      * @throws ServiceException 404 when the version, field or file does not exist (any more)
      */
-    public function file(FormListContext $ctx, int $recordId, int $version, string $fieldKey, int $languageId, int $index): array
+    public function file(FormListContext $ctx, string $recordPublicId, int $version, string $fieldKey, int $languageId, int $index): array
     {
-        $access = $this->access($ctx, $recordId, $version);
+        $access = $this->access($ctx, $recordPublicId, $version);
+        $recordId = $this->internalId($recordPublicId);
         $file = $this->history->historicalFile($recordId, $version, $fieldKey, $languageId, $index, $access['fields']);
         if ($file === null) {
             throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
@@ -321,10 +340,26 @@ class FormListHistoryService extends BaseService
      * caller is signed in, the record is in the list's dataset, and the caller
      * may see its history.
      *
+     * @return int the internal record id
+     */
+    private function internalId(string $recordPublicId): int
+    {
+        if (!PublicId::isValid($recordPublicId)) {
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
+        }
+        $recordId = $this->rows->findIdByPublicId($recordPublicId);
+        if ($recordId === null) {
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $recordId;
+    }
+
+    /**
      * @param int|null $version The record version the request names; a refusal keeps it as `record_ref` in the audit (F26)
      * @return array{fields: list<string>, is_own: bool, can_update: bool}
      */
-    private function access(FormListContext $ctx, int $recordId, ?int $version = null): array
+    private function access(FormListContext $ctx, string $recordPublicId, ?int $version = null): array
     {
         $config = $ctx->config;
         if (!$config->isEditable() || !$config->showHistory) {
@@ -338,10 +373,11 @@ class FormListHistoryService extends BaseService
             throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
 
-        $row = $this->boundary->find($ctx, $recordId);
+        $row = $this->boundary->find($ctx, $recordPublicId);
         if ($row === null) {
             throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
+        $recordId = $this->asInt($row['record_id'] ?? null);
 
         $isOwn = $this->asIntOrNull($row['id_users'] ?? null) === $ctx->userId;
         // Foreign history still needs Allow edit; quick actions do not (see FormListStateService).
@@ -383,5 +419,35 @@ class FormListHistoryService extends BaseService
             'can_update' => $config->allowUpdate
                 && $this->security->canUpdateOwnedRecord($config->ownEntriesOnly, $isOwn, $mayUpdateForeign),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $page
+     * @return array<string, mixed>
+     */
+    private function withPublicHeaders(array $page, FormListContext $ctx): array
+    {
+        $items = [];
+        $rawItems = $page['items'] ?? [];
+        if (!is_array($rawItems)) {
+            $page['items'] = [];
+
+            return $page;
+        }
+        foreach ($rawItems as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $header = [];
+            foreach ($item as $key => $value) {
+                if (is_string($key)) {
+                    $header[$key] = $value;
+                }
+            }
+            $items[] = $this->journal->publicHeaderItem($header, $ctx->userId ?? 0);
+        }
+        $page['items'] = $items;
+
+        return $page;
     }
 }

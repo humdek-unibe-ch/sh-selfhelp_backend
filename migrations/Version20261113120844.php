@@ -32,12 +32,12 @@ final class Version20261113120844 extends AbstractMigration
     /** Routes: name => [path, method, controller method, requirements]. */
     private const ROUTES = [
         'form_list_state' => ['/lists/{section_id}/state', 'GET', 'state', ['section_id' => '\\d+']],
-        'form_list_quick_action' => ['/lists/{section_id}/records/{record_id}/actions/{action_id}', 'POST', 'quickAction', ['section_id' => '\\d+', 'record_id' => '\\d+', 'action_id' => '[a-z][a-z0-9_]{0,31}']],
-        'form_list_history' => ['/lists/{section_id}/records/{record_id}/history', 'GET', 'history', ['section_id' => '\\d+', 'record_id' => '\\d+']],
-        'form_list_version' => ['/lists/{section_id}/records/{record_id}/versions/{version}', 'GET', 'version', ['section_id' => '\\d+', 'record_id' => '\\d+', 'version' => '\\d+']],
-        'form_list_compare' => ['/lists/{section_id}/records/{record_id}/compare', 'GET', 'compare', ['section_id' => '\\d+', 'record_id' => '\\d+']],
-        'form_list_restore' => ['/lists/{section_id}/records/{record_id}/restore', 'POST', 'restore', ['section_id' => '\\d+', 'record_id' => '\\d+']],
-        'form_list_version_file' => ['/lists/{section_id}/records/{record_id}/versions/{version}/files/{field_key}', 'GET', 'versionFile', ['section_id' => '\\d+', 'record_id' => '\\d+', 'version' => '\\d+', 'field_key' => '[A-Za-z0-9_]+']],
+        'form_list_quick_action' => ['/lists/{section_id}/records/{record_id}/actions/{action_id}', 'POST', 'quickAction', ['section_id' => '\\d+', 'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', 'action_id' => '[a-z][a-z0-9_]{0,31}']],
+        'form_list_history' => ['/lists/{section_id}/records/{record_id}/history', 'GET', 'history', ['section_id' => '\\d+', 'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}']],
+        'form_list_version' => ['/lists/{section_id}/records/{record_id}/versions/{version}', 'GET', 'version', ['section_id' => '\\d+', 'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', 'version' => '\\d+']],
+        'form_list_compare' => ['/lists/{section_id}/records/{record_id}/compare', 'GET', 'compare', ['section_id' => '\\d+', 'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}']],
+        'form_list_restore' => ['/lists/{section_id}/records/{record_id}/restore', 'POST', 'restore', ['section_id' => '\\d+', 'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}']],
+        'form_list_version_file' => ['/lists/{section_id}/records/{record_id}/versions/{version}/files/{field_key}', 'GET', 'versionFile', ['section_id' => '\\d+', 'record_id' => '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', 'version' => '\\d+', 'field_key' => '[A-Za-z0-9_]+']],
     ];
 
     public function getDescription(): string

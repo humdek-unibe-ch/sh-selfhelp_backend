@@ -102,7 +102,7 @@ class FormListCurrentFileService extends BaseService
     /**
      * @return list<array{index: int, name: string, mime: string|null, size: int|null, url: string}>
      */
-    public function filesPayload(FormListContext $ctx, int $recordId, string $fieldKey, ?string $cellValue): array
+    public function filesPayload(FormListContext $ctx, string $recordPublicId, string $fieldKey, ?string $cellValue): array
     {
         if (!FormFileUploadService::cellHoldsFiles($cellValue)) {
             return [];
@@ -123,19 +123,19 @@ class FormListCurrentFileService extends BaseService
                 'name' => (string) $file['name'],
                 'mime' => $mime,
                 'size' => $size,
-                'url' => $this->urlOf($ctx, $recordId, $fieldKey, $index),
+                'url' => $this->urlOf($ctx, $recordPublicId, $fieldKey, $index),
             ];
         }
 
         return $files;
     }
 
-    public function urlOf(FormListContext $ctx, int $recordId, string $fieldKey, int $index = 0): string
+    public function urlOf(FormListContext $ctx, string $recordPublicId, string $fieldKey, int $index = 0): string
     {
         return sprintf(
-            '/lists/%d/records/%d/files/%s?page_id=%d&index=%d',
+            '/lists/%d/records/%s/files/%s?page_id=%d&index=%d',
             $ctx->config->sectionId,
-            $recordId,
+            rawurlencode($recordPublicId),
             rawurlencode($fieldKey),
             $ctx->pageId,
             $index,

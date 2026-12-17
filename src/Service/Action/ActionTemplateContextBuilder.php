@@ -51,6 +51,8 @@ class ActionTemplateContextBuilder
      */
     public function buildContext(User $recipient, ?string $code = null, array $record = [], array $system = []): array
     {
+        $system['user_id'] = $recipient->getPublicId();
+
         return [
             'recipient' => [
                 'email' => (string) ($recipient->getEmail() ?? ''),

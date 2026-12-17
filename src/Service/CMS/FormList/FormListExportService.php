@@ -104,8 +104,8 @@ final class FormListExportService extends BaseService
             in_array($column->format, [FormListColumn::FORMAT_FILE, FormListColumn::FORMAT_IMAGE], true)
             || FormFileUploadService::cellHoldsFiles($text)
         ) {
-            $recordId = $this->asInt($row['record_id'] ?? null);
-            $files = $this->currentFiles->filesPayload($ctx, $recordId, $column->field, $text);
+            $recordPublicId = is_string($row['public_id'] ?? null) ? $row['public_id'] : '';
+            $files = $this->currentFiles->filesPayload($ctx, $recordPublicId, $column->field, $text);
             $names = [];
             foreach ($files as $file) {
                 if ($file['name'] !== '') {

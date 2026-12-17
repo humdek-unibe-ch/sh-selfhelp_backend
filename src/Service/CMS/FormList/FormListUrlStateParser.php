@@ -11,6 +11,7 @@ namespace App\Service\CMS\FormList;
 
 use App\Service\CMS\DataQuery\DataQueryLimits;
 use App\Service\CMS\DataQuery\DataSort;
+use App\Service\Core\PublicId;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -87,7 +88,10 @@ final class FormListUrlStateParser
                     $sorts = $this->sorts($value, $name, $config);
                     break;
                 case $suffix === 'record':
-                    $recordId = $this->positiveInt($value, $name);
+                    if (!PublicId::isValid($value)) {
+                        throw new FormListStateException(sprintf('The record in "%s" is a public id.', $name), 'invalid_list_parameter', $name);
+                    }
+                    $recordId = $value;
                     break;
                 case $suffix === 'mode':
                     if (!in_array($value, FormListUrlState::MODES, true)) {

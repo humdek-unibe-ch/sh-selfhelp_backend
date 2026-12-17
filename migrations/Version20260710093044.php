@@ -73,9 +73,9 @@ final class Version20260710093044 extends AbstractMigration
         ['keyword' => 'register', 'pattern' => '/register', 'requirements' => null, 'canonical' => true, 'priority' => 100],
         ['keyword' => 'maintenance', 'pattern' => '/maintenance', 'requirements' => null, 'canonical' => true, 'priority' => 100],
         ['keyword' => 'two-factor-authentication', 'pattern' => '/two-factor-authentication', 'requirements' => null, 'canonical' => true, 'priority' => 100],
-        ['keyword' => 'validate', 'pattern' => '/validate/{user_id}/{token}', 'requirements' => ['user_id' => '\\d+', 'token' => '[A-Za-z0-9._~-]+'], 'canonical' => true, 'priority' => 50],
+        ['keyword' => 'validate', 'pattern' => '/validate/{token}', 'requirements' => ['token' => '[a-f0-9]{32}'], 'canonical' => true, 'priority' => 50],
         ['keyword' => 'reset-password', 'pattern' => '/reset', 'requirements' => null, 'canonical' => true, 'priority' => 100],
-        ['keyword' => 'reset-password', 'pattern' => '/reset/{user_id}/{token}', 'requirements' => ['user_id' => '\\d+', 'token' => '[A-Za-z0-9._~-]+'], 'canonical' => false, 'priority' => 50],
+        ['keyword' => 'reset-password', 'pattern' => '/reset/{token}', 'requirements' => ['token' => '[a-f0-9]{64}'], 'canonical' => false, 'priority' => 50],
         ['keyword' => 'reset-password', 'pattern' => '/reset-password', 'requirements' => null, 'canonical' => false, 'priority' => 90],
     ];
 

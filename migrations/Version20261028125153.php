@@ -48,7 +48,7 @@ final class Version20261028125153 extends AbstractMigration
             '/forms/files/{record_id}/{field}/zip',
             'App\\Controller\\Api\\V1\\Frontend\\FormFileController::zip',
             'GET',
-            '{"record_id":"\\\\d+","field":"[a-zA-Z0-9_-]+"}',
+            '{"record_id":"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}","field":"[a-zA-Z0-9_-]+"}',
         ]);
         $this->addSql($insert, [
             self::TABLE_ZIP,

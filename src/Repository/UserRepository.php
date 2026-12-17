@@ -34,6 +34,36 @@ class UserRepository extends ServiceEntityRepository
         return $this->findOneBy(['email' => $email]);
     }
 
+    public function findOneByTokenHash(string $sha256): ?User
+    {
+        return $this->findOneBy(['token' => $sha256]);
+    }
+
+    public function findOneByPasswordResetTokenHash(string $sha256): ?User
+    {
+        return $this->findOneBy(['password_reset_token' => $sha256]);
+    }
+
+    public function findIdByPublicId(string $publicId): ?int
+    {
+        $id = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT id FROM users WHERE public_id = :id',
+            ['id' => $publicId],
+        );
+
+        return is_numeric($id) ? (int) $id : null;
+    }
+
+    public function findPublicIdById(int $id): ?string
+    {
+        $publicId = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT public_id FROM users WHERE id = :id',
+            ['id' => $id],
+        );
+
+        return is_string($publicId) && $publicId !== '' ? $publicId : null;
+    }
+
     /**
      * Find one user by username
      *

@@ -44,7 +44,7 @@ final class FormFileController extends AbstractController
     ) {
     }
 
-    public function serve(int $record_id, string $field, Request $request): Response
+    public function serve(string $record_id, string $field, Request $request): Response
     {
         $file = $this->formFileUploadService->findRecordFile($record_id, $field, $request->query->getInt('index'));
         $denied = $this->deny($file);
@@ -61,7 +61,7 @@ final class FormFileController extends AbstractController
      * GET /cms-api/v1/forms/files/{record_id}/{field}/zip — every file of a
      * multi-file field as one zip, under the same access rule as {@see serve()}.
      */
-    public function zip(int $record_id, string $field): Response
+    public function zip(string $record_id, string $field): Response
     {
         $files = $this->formFileUploadService->findRecordFiles($record_id, $field);
         $denied = $this->deny($files);
@@ -81,7 +81,7 @@ final class FormFileController extends AbstractController
             return $this->responseFormatter->formatThrowable($e);
         }
 
-        return self::zipResponse($zipPath, sprintf('record_%d_%s.zip', $record_id, $field));
+        return self::zipResponse($zipPath, sprintf('record_%s_%s.zip', $record_id, $field));
     }
 
     /** A sent zip archive, deleted from disk afterwards. */

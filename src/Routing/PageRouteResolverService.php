@@ -25,8 +25,8 @@ use Symfony\Component\Routing\RouteCollection;
  * (cached in {@see CacheService::CATEGORY_PAGES}) and matched with a
  * {@see UrlMatcher}. Static patterns are added before dynamic ones (and then by
  * priority) so an exact path like `/reset` is never shadowed by
- * `/reset/{user_id}/{token}`. Only an exact full-path match wins — partial
- * shapes (`/reset/123`) or extra segments (`/reset/1/tok/extra`) fall through
+ * `/reset/{token}`. Only an exact full-path match wins — partial
+ * shapes (`/reset`) or extra segments (`/reset/tok/extra`) fall through
  * to "not found" (the caller returns 404).
  *
  * Global active-pattern uniqueness + dynamic ambiguity is enforced at write

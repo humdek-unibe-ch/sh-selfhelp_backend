@@ -381,6 +381,38 @@ final class RevisionJournalReader extends BaseService
     }
 
     /**
+     * A list-history header: no integer user id, no job id, no membership ref.
+     * Accepts a journal row or the admin `headerItem()` shape.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public function publicHeaderItem(array $row, int $viewerId): array
+    {
+        $item = isset($row['operation'], $row['actor']) ? $row : $this->headerItem($row);
+        $actor = is_array($item['actor'] ?? null) ? $item['actor'] : null;
+        $actorId = $actor !== null && isset($actor['id']) && is_numeric($actor['id']) ? (int) $actor['id'] : null;
+
+        return [
+            'version' => $item['version'] ?? 0,
+            'created_at' => $item['created_at'] ?? null,
+            'operation' => $item['operation'] ?? '',
+            'source' => $item['source'] ?? '',
+            'actor_kind' => $item['actor_kind'] ?? '',
+            'actor' => [
+                'name' => $actor['name'] ?? null,
+                'is_self' => $actorId !== null && $viewerId > 0 && $actorId === $viewerId,
+            ],
+            'impersonated_by' => null,
+            'restored_from_version' => $item['restored_from_version'] ?? null,
+            'changed_fields' => $item['changed_fields'] ?? 0,
+            'is_checkpoint' => (bool) ($item['is_checkpoint'] ?? false),
+            'content_ref' => $item['content_ref'] ?? null,
+            'page_ref' => $item['page_ref'] ?? null,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */

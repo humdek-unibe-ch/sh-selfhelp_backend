@@ -15,7 +15,7 @@ use App\Service\CMS\DataQuery\DataSort;
  * What a visitor changed in a list, as it travels in the page URL:
  *
  *   <key>.page=2  <key>.q=anna  <key>.sort=section_3:asc,entry_date:desc
- *   <key>.f.<control>=value  <key>.record=17  <key>.mode=view|edit|create|history
+ *   <key>.f.<control>=value  <key>.record=<public id>  <key>.mode=view|edit|create|history
  *
  * The state names choices only. It never carries a table, a column filter, an
  * operation or a permission: those come from the stored configuration.
@@ -34,7 +34,7 @@ final readonly class FormListUrlState
      * @param string|null $search the visitor's search text, trimmed
      * @param list<DataSort> $sorts the visitor's sort keys; empty = the list's default order
      * @param array<string, string> $filters control id => the control's raw value
-     * @param int|null $recordId the record that is open
+     * @param string|null $recordId the public id of the record that is open
      * @param string|null $mode `view`, `edit`, `create` or `history`; null = the list only
      */
     public function __construct(
@@ -42,7 +42,7 @@ final readonly class FormListUrlState
         public ?string $search = null,
         public array $sorts = [],
         public array $filters = [],
-        public ?int $recordId = null,
+        public ?string $recordId = null,
         public ?string $mode = null,
     ) {
     }
