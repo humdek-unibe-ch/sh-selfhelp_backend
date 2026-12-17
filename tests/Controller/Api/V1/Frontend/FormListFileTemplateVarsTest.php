@@ -78,7 +78,8 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             ['HTTP_Authorization' => 'Bearer ' . $token],
         );
         $created = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
         $docName = $this->inputName($keys['doc']);
         $stored = self::coerceString($this->em->getConnection()->fetchOne(
             "SELECT value FROM data_cells c
@@ -130,7 +131,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             'values=' . json_encode($values) . ' stored=' . $stored,
         );
         $url0 = self::asString(self::asArray($files[0])['url'] ?? null);
-        self::assertStringContainsString('/lists/' . $view->getId() . '/records/' . $record . '/files/', $url0);
+        self::assertStringContainsString('/lists/' . $view->getId() . '/records/' . $this->recordToken($record) . '/files/', $url0);
         self::assertStringContainsString('page_id=' . $viewPage->getId(), $url0);
         self::assertStringNotContainsString('uploads/form-files/', $url0);
 
@@ -138,20 +139,20 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         self::assertStringContainsString('alpha.txt', $rowText);
         self::assertStringContainsString('beta.txt', $rowText);
         self::assertMatchesRegularExpression(
-            '#<a href="/lists/' . $view->getId() . '/records/' . $record . '/files/[^"]*index=0">alpha\.txt</a>#',
+            '#<a href="/lists/' . $view->getId() . '/records/' . $this->recordToken($record) . '/files/[^"]*index=0">alpha\.txt</a>#',
             $rowText,
         );
         self::assertMatchesRegularExpression(
-            '#<a href="/lists/' . $view->getId() . '/records/' . $record . '/files/[^"]*index=1">beta\.txt</a>#',
+            '#<a href="/lists/' . $view->getId() . '/records/' . $this->recordToken($record) . '/files/[^"]*index=1">beta\.txt</a>#',
             $rowText,
         );
 
         // One-record data-view on a detail route.
         $detailPage = $this->pages->createPage('qa_ftv_er', true);
-        $route = new PageRoute();
+        $route = new PageRoute(new \DateTimeImmutable('now'));
         $route->setPage($detailPage);
         $route->setPathPattern('/qa-ftv-er/{record_id}');
-        $route->setRequirements(['record_id' => '\\d+']);
+        $route->setRequirements(['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $route->setIsCanonical(true);
         $route->setIsActive(true);
         $this->em->persist($route);
@@ -185,13 +186,13 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
 
         $this->client->request(
             'GET',
-            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-ftv-er/' . $record),
+            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-ftv-er/' . $this->recordToken($record)),
         );
         $detailPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
         $detailText = $this->collectRowTemplateText($detailPayload);
         self::assertStringContainsString('alpha.txt', $detailText);
         self::assertStringContainsString('beta.txt', $detailText);
-        self::assertStringContainsString('/lists/' . $holder->getId() . '/records/' . $record . '/files/', $detailText);
+        self::assertStringContainsString('/lists/' . $holder->getId() . '/records/' . $this->recordToken($record) . '/files/', $detailText);
         self::assertStringContainsString('page_id=' . $detailPage->getId(), $detailText);
         self::assertMatchesRegularExpression('#<a href="/lists/[^"]+">alpha\.txt</a>#', $detailText);
         self::assertMatchesRegularExpression('#<a href="/lists/[^"]+">beta\.txt</a>#', $detailText);
@@ -203,7 +204,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         $closed = $this->pages->createPage('qa_ftv_closed', false);
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/records/%d/files/%s', $view->getId(), $record, $keys['doc']),
+            sprintf('/cms-api/v1/lists/%d/records/%s/files/%s', $view->getId(), $this->recordToken($record), $keys['doc']),
             ['page_id' => (string) $closed->getId(), 'index' => '0'],
         );
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
@@ -250,7 +251,8 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             ['HTTP_Authorization' => 'Bearer ' . $token],
         );
         $created = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
         $docName = $this->inputName($keys['doc']);
         $titleName = $this->inputName($keys['title']);
 
@@ -299,10 +301,10 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         self::assertMatchesRegularExpression('#<a href="/lists/[^"]+">safe\.txt</a>#', $listText);
 
         $detailPage = $this->pages->createPage('qa_ftv_xss_er', true);
-        $route = new PageRoute();
+        $route = new PageRoute(new \DateTimeImmutable('now'));
         $route->setPage($detailPage);
         $route->setPathPattern('/qa-ftv-xss-er/{record_id}');
-        $route->setRequirements(['record_id' => '\\d+']);
+        $route->setRequirements(['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $route->setIsCanonical(true);
         $route->setIsActive(true);
         $this->em->persist($route);
@@ -341,7 +343,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
 
         $this->client->request(
             'GET',
-            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-ftv-xss-er/' . $record),
+            '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-ftv-xss-er/' . $this->recordToken($record)),
         );
         $detailPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
         $detailText = $this->collectRowTemplateText($detailPayload);

@@ -61,6 +61,7 @@ final class PageVersionReadGrantTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $this->readerRole = $roles->createRole(self::READER_ROLE);
@@ -192,7 +193,7 @@ final class PageVersionReadGrantTest extends QaWebTestCase
         $managedRole = $this->em->find(Role::class, $role->getId());
         self::assertInstanceOf(Role::class, $managedRole);
 
-        $grant = (new RoleDataAccess())
+        $grant = (new RoleDataAccess(new \DateTimeImmutable('now')))
             ->setRole($managedRole)
             ->setResourceType($type)
             ->setResourceId($pageId)

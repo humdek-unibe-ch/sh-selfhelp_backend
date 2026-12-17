@@ -49,6 +49,7 @@ final class PageLockDeletePublishTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $editorRole = $roles->createRole('qa_lock_dp_editor');
@@ -229,7 +230,7 @@ final class PageLockDeletePublishTest extends QaWebTestCase
         $role = $this->em->find(Role::class, $roleId);
         self::assertInstanceOf(Role::class, $role);
 
-        $grant = (new RoleDataAccess())
+        $grant = (new RoleDataAccess(new \DateTimeImmutable('now')))
             ->setRole($role)
             ->setResourceType($type)
             ->setResourceId($pageId)

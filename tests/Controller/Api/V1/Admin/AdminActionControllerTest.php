@@ -48,7 +48,7 @@ final class AdminActionControllerTest extends QaWebTestCase
         $name = 'qa_action_ctrl_table';
         $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => $name]);
         if (!$table instanceof DataTable) {
-            $table = new DataTable();
+            $table = new DataTable(new \DateTimeImmutable('now'));
             $table->setName($name);
             $table->setDisplayName('QA action controller table');
             $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));

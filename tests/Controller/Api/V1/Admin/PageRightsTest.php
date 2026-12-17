@@ -60,6 +60,7 @@ final class PageRightsTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $this->editorRole = $roles->createRole(self::EDITOR_ROLE);
@@ -185,6 +186,7 @@ final class PageRightsTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $users->createUser('qa.page.exporter@tpfwb.test', 'QA Page Exporter', roles: [$exporter]);
 
@@ -270,7 +272,7 @@ final class PageRightsTest extends QaWebTestCase
         $managedRole = $this->em->find(Role::class, $role->getId());
         self::assertInstanceOf(Role::class, $managedRole);
 
-        $grant = (new RoleDataAccess())
+        $grant = (new RoleDataAccess(new \DateTimeImmutable('now')))
             ->setRole($managedRole)
             ->setResourceType($type)
             ->setResourceId($pageId)

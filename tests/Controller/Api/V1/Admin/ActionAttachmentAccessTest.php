@@ -54,7 +54,8 @@ final class ActionAttachmentAccessTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $ownGroup = $groups->createGroup('qa_att_own');
@@ -69,7 +70,7 @@ final class ActionAttachmentAccessTest extends QaWebTestCase
         $this->ownGroupUuid = $this->createAsset('qa-att-own.pdf', [$ownGroup]);
         $this->otherGroupUuid = $this->createAsset('qa-att-other.pdf', [$otherGroup]);
 
-        $table = new DataTable();
+        $table = new DataTable(new \DateTimeImmutable('now'));
         $table->setName('qa_att_table');
         $table->setDisplayName('QA attachment table');
         $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
@@ -241,7 +242,7 @@ final class ActionAttachmentAccessTest extends QaWebTestCase
         self::assertInstanceOf(Lookup::class, $type);
 
         $uuid = $this->service(AssetStorageService::class)->generateUuid();
-        $asset = new Asset();
+        $asset = new Asset(new \DateTimeImmutable('now'));
         $asset->setUuid($uuid);
         $asset->setAssetType($type);
         $asset->setName($name);

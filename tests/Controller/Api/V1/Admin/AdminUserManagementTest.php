@@ -18,6 +18,7 @@ use App\Entity\User;
 use App\Entity\UsersGroup;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\QaWebTestCase;
@@ -330,7 +331,7 @@ final class AdminUserManagementTest extends QaWebTestCase
         $userId = $this->createQaUser('qa.clean.http@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $em = $this->entityManager();
-        $transaction = new Transaction();
+        $transaction = new Transaction(new \DateTimeImmutable('now'));
         $transaction->setUser($em->getReference(User::class, $userId));
         $transaction->setTransactionLog('qa_clean_http_activity');
         $em->persist($transaction);
@@ -845,7 +846,7 @@ final class AdminUserManagementTest extends QaWebTestCase
         self::assertInstanceOf(Lookup::class, $status);
         self::assertInstanceOf(Lookup::class, $userType);
 
-        $user = new User();
+        $user = new User(new \DateTimeImmutable('2027-03-01 10:00:00', new \DateTimeZone('UTC')), PublicId::generate());
         $user->setEmail($email);
         $user->setName('QA ' . $email);
         $user->setUserName(str_replace(['@', '.'], '_', $email));

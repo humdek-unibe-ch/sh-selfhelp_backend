@@ -49,6 +49,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
     }
 
@@ -132,7 +133,8 @@ final class FormListCurrentFileTest extends QaWebTestCase
             'shot.txt',
             self::BODY,
         ));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
 
         // Another signed-in subject who can see the CMS page still cannot open
         // someone else's file through an own-entries list.
@@ -174,13 +176,13 @@ final class FormListCurrentFileTest extends QaWebTestCase
     {
         $pub = $this->recordViewWorld('qa_lcf_er_pub', publish: true);
         [$ok, $okBody] = $this->currentFile(null, $pub['page'], $pub['recordSection'], $pub['record'], $pub['doc'], [
-            'route' => ['record_id' => (string) $pub['record']],
+            'route' => ['record_id' => $this->recordToken($pub['record'])],
         ]);
         self::assertSame(Response::HTTP_OK, $ok->getStatusCode(), $okBody);
 
         $draft = $this->recordViewWorld('qa_lcf_er_draft', publish: false);
         [$denied, $deniedBody] = $this->currentFile(null, $draft['page'], $draft['recordSection'], $draft['record'], $draft['doc'], [
-            'route' => ['record_id' => (string) $draft['record']],
+            'route' => ['record_id' => $this->recordToken($draft['record'])],
         ]);
         self::assertSame(Response::HTTP_NOT_FOUND, $denied->getStatusCode());
         self::assertStringNotContainsString(trim(self::BODY), $deniedBody);
@@ -308,14 +310,14 @@ final class FormListCurrentFileTest extends QaWebTestCase
 
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/forms/files/%d/%s', $w['record'], $w['doc']),
+            sprintf('/cms-api/v1/forms/files/%s/%s',  $this->recordToken($w['record']), $w['doc']),
             ['index' => '0'],
         );
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
 
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/forms/files/%d/%s', $w['record'], $w['doc']),
+            sprintf('/cms-api/v1/forms/files/%s/%s',  $this->recordToken($w['record']), $w['doc']),
             ['index' => '0'],
             [],
             ['HTTP_Authorization' => 'Bearer ' . $w['token']],
@@ -328,7 +330,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $w = $this->world('qa_lcf_state', openAccess: true, filesPublic: true, publish: true);
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/state', $w['view']->getId()),
+            sprintf('/cms-api/v1/lists/%d/state',  $w['view']->getId()),
             ['page_id' => (string) $w['viewPage']->getId()],
         );
         $data = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
@@ -391,7 +393,8 @@ final class FormListCurrentFileTest extends QaWebTestCase
             'shot.txt',
             self::BODY,
         ));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
 
         return [
             'cmsPage' => $cmsPage,
@@ -436,13 +439,14 @@ final class FormListCurrentFileTest extends QaWebTestCase
             'shot.txt',
             self::BODY,
         ));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
 
         $page = $this->pages->createPage($prefix . '_detail', true);
-        $route = new PageRoute();
+        $route = new PageRoute(new \DateTimeImmutable('now'));
         $route->setPage($page);
         $route->setPathPattern('/' . $prefix . '/{record_id}');
-        $route->setRequirements(['record_id' => '\\d+']);
+        $route->setRequirements(['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $route->setIsCanonical(true);
         $route->setIsActive(true);
         $this->em->persist($route);
@@ -511,7 +515,8 @@ final class FormListCurrentFileTest extends QaWebTestCase
             'shot.txt',
             self::BODY,
         ));
-        $record = self::coerceInt($created['record_id'] ?? null);
+        $recordPublic = $this->publicRecordId($created['record_id']);
+        $record = $this->internalRecordId($recordPublic);
 
         $page = $this->pages->createPage($prefix . '_list', $openAccess);
         $list = $this->pages->createSection($prefix . '_el', StyleNames::STYLE_DATA_VIEW);
@@ -663,7 +668,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $query = ['page_id' => (string) $page->getId(), 'index' => '0'] + $extraQuery;
         $this->client->request(
             'GET',
-            sprintf('/cms-api/v1/lists/%d/records/%d/files/%s', $list->getId(), $record, $field),
+            sprintf('/cms-api/v1/lists/%d/records/%s/files/%s', $list->getId(), $this->recordToken($record), $field),
             $query,
             [],
             $token === null ? [] : ['HTTP_Authorization' => 'Bearer ' . $token],

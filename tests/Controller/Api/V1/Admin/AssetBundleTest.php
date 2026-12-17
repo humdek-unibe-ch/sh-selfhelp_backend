@@ -646,7 +646,7 @@ final class AssetBundleTest extends QaWebTestCase
      */
     private function manifestJson(array $entries): string
     {
-        return (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', ['assets' => $entries]));
+        return (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', new \DateTimeImmutable('now', new \DateTimeZone('UTC')), ['assets' => $entries]));
     }
 
     /**

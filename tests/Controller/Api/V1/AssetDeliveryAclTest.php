@@ -179,6 +179,7 @@ final class AssetDeliveryAclTest extends QaWebTestCase
             $this->entityManager,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $editor = $this->entityManager->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_EDITOR_EMAIL]);
         self::assertInstanceOf(User::class, $editor);
@@ -200,7 +201,7 @@ final class AssetDeliveryAclTest extends QaWebTestCase
         ]);
         self::assertInstanceOf(\App\Entity\Lookup::class, $type);
 
-        $asset = new Asset();
+        $asset = new Asset(new \DateTimeImmutable('now'));
         $asset->setUuid($uuid);
         $asset->setAssetType($type);
         $asset->setName($fileName);

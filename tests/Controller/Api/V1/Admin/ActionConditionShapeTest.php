@@ -41,7 +41,7 @@ final class ActionConditionShapeTest extends QaWebTestCase
         parent::setUp();
 
         $em = $this->entityManager();
-        $table = new DataTable();
+        $table = new DataTable(new \DateTimeImmutable('now'));
         $table->setName('qa_cond_table');
         $table->setDisplayName('QA condition table');
         $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));

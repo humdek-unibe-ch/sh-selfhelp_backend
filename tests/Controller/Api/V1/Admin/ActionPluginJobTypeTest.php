@@ -70,6 +70,7 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->roles = new RoleFactory($this->em);
         $this->grants = new RoleDataAccessFactory(
@@ -365,7 +366,7 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
 
     private function createDataTable(): int
     {
-        $table = new DataTable();
+        $table = new DataTable(new \DateTimeImmutable('now'));
         $table->setName('qa_c12_action_table');
         $table->setDisplayName('QA C12 action table');
         $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));

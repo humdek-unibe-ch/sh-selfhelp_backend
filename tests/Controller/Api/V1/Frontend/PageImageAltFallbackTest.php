@@ -124,7 +124,7 @@ final class PageImageAltFallbackTest extends QaWebTestCase
         self::assertInstanceOf(Lookup::class, $type);
 
         $uuid = $storage->generateUuid();
-        $asset = new Asset();
+        $asset = new Asset(new \DateTimeImmutable('now'));
         $asset->setUuid($uuid);
         $asset->setAssetType($type);
         $asset->setName('qa-alt.png');

@@ -104,7 +104,7 @@ final class AdminPluginDependencyRefusalTest extends QaWebTestCase
      */
     private function plugin(string $id, string $version, bool $enabled, array $dependencies = []): void
     {
-        $plugin = new Plugin($id, 'QA ' . $id, $version, '0.1.0');
+        $plugin = new Plugin($id, 'QA ' . $id, $version, '0.1.0', new \DateTimeImmutable('now'));
         $plugin->setEnabled($enabled);
         $plugin->setManifestJson([
             'id' => $id,

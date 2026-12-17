@@ -78,7 +78,7 @@ final class AdminAuditControllerTest extends QaWebTestCase
         self::assertNotNull($action);
         self::assertNotNull($result);
 
-        $audit = new DataAccessAudit();
+        $audit = new DataAccessAudit(new \DateTimeImmutable('now'));
         $audit->setUser(null);
         $audit->setResourceType($resourceType);
         $audit->setResourceId(1);
@@ -126,7 +126,8 @@ final class AdminAuditControllerTest extends QaWebTestCase
         $users = new UserFactory(
             $em,
             $this->service(UserPasswordHasherInterface::class),
-            $this->service(LookupService::class)
+            $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $role = $roles->createRole('qa_audit_read_role');
         $roles->grantPermission($role, 'admin.access');

@@ -77,7 +77,7 @@ final class ActionLifecycleRoutesTest extends QaWebTestCase
         $this->em = $this->service(EntityManagerInterface::class);
         $this->db = $this->em->getConnection();
 
-        $table = new DataTable();
+        $table = new DataTable(new \DateTimeImmutable('now'));
         $table->setName('qa_alr_table');
         $table->setDisplayName('QA action routes table');
         $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
@@ -94,7 +94,7 @@ final class ActionLifecycleRoutesTest extends QaWebTestCase
 
         // Two staff users: one reads the scheduled jobs (and nothing else), one holds every action right but create.
         $roles = new RoleFactory($this->em);
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $reader = $roles->createRole('qa_alr_reader_role');
         $roles->grantPermission($reader, 'admin.scheduled_job.read');
         $users->createUser(self::READER_EMAIL, 'QA routes reader', roles: [$reader]);
@@ -308,7 +308,7 @@ final class ActionLifecycleRoutesTest extends QaWebTestCase
     public function testTheTestClockMovesATestUserOnlyAndAnswersItsSchema(): void
     {
         $admin = $this->loginAsQaAdmin();
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $tester = $users->createUser('qa.alr.tester@tpfwb.test', 'QA clock tester');
         $tester->setIsTest(true);
         $this->em->flush();

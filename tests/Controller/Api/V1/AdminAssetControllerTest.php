@@ -557,7 +557,7 @@ class AdminAssetControllerTest extends BaseControllerTest
                 'bundle_path' => $bundlePath,
             ];
         }
-        $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', ['assets' => $manifestEntries])));
+        $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', new \DateTimeImmutable('now', new \DateTimeZone('UTC')), ['assets' => $manifestEntries])));
         $zip->close();
 
         return $zipPath;

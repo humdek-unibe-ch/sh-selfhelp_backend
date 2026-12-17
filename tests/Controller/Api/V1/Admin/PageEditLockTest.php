@@ -26,8 +26,7 @@ use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use Symfony\Bridge\PhpUnit\Attribute\TimeSensitive;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -35,14 +34,15 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * Live sync contract C9: the edit lock of a page.
  *
  * Three editors with every route right: A creates the page (so A's role holds the
- * full grant), B is given read and update on it, C has no grant on it. Time is mocked with
- * ClockMock (`time()` inside {@see PageEditLockService}); a login token is issued
- * in real time, so the mocked clock never touches the JWT.
+ * full grant), B is given read and update on it, C has no grant on it. Time is frozen with
+ * {@see ClockSensitiveTrait}; a login token is issued in real time, so the frozen clock
+ * never touches the JWT.
  */
 #[Group('security')]
-#[TimeSensitive(PageEditLockService::class)]
 final class PageEditLockTest extends QaWebTestCase
 {
+    use ClockSensitiveTrait;
+
     private const BASE = '/cms-api/v1/admin/pages/';
 
     private const PERMISSIONS = [
@@ -89,6 +89,7 @@ final class PageEditLockTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $created = [];
@@ -112,17 +113,8 @@ final class PageEditLockTest extends QaWebTestCase
         $this->pageId = $this->createPage('qa_lock_page', $this->tokenA);
         $this->grantOnPage($this->roleB, $this->pageId, DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
 
-        // Register explicitly: namespace mock from phpunit.dist.xml (F267) plus
-        // the class attribute can miss the service when the kernel boots late.
-        ClockMock::register(PageEditLockService::class);
         $this->now = time();
-        ClockMock::withClockMock($this->now);
-    }
-
-    protected function tearDown(): void
-    {
-        ClockMock::withClockMock(false);
-        parent::tearDown();
+        static::mockTime('@' . $this->now);
     }
 
     // -- C9: who may hold the lock -------------------------------------------------------------------------------------
@@ -568,7 +560,7 @@ final class PageEditLockTest extends QaWebTestCase
      */
     private function setClock(int $seconds): void
     {
-        ClockMock::withClockMock($this->now + $seconds);
+        static::mockTime('@' . ($this->now + $seconds));
     }
 
     /**
@@ -717,7 +709,7 @@ final class PageEditLockTest extends QaWebTestCase
         $role = $this->em->find(Role::class, $roleId);
         self::assertInstanceOf(Role::class, $role);
 
-        $grant = (new RoleDataAccess())
+        $grant = (new RoleDataAccess(new \DateTimeImmutable('now')))
             ->setRole($role)
             ->setResourceType($type)
             ->setResourceId($pageId)

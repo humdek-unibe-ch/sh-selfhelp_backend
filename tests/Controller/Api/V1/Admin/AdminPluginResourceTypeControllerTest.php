@@ -46,7 +46,7 @@ final class AdminPluginResourceTypeControllerTest extends QaWebTestCase
         parent::setUp();
 
         $em = $this->service(EntityManagerInterface::class);
-        $this->plugin = new Plugin('qa-resource-plugin', 'QA resource plugin', '1.0.0', '0.1.0');
+        $this->plugin = new Plugin('qa-resource-plugin', 'QA resource plugin', '1.0.0', '0.1.0', new \DateTimeImmutable('now'));
         $this->plugin->setEnabled(true);
         $em->persist($this->plugin);
         $em->flush();
@@ -187,6 +187,7 @@ final class AdminPluginResourceTypeControllerTest extends QaWebTestCase
             $em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $role = $roles->createRole($prefix . '_role');
