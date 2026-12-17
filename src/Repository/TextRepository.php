@@ -124,7 +124,7 @@ class TextRepository extends ServiceEntityRepository
     }
 
     /** Writes one text; a second write of the same owner, key and language replaces its content. */
-    public function upsert(string $ownerKind, int $ownerId, string $key, int $languageId, string $content): void
+    public function upsert(string $ownerKind, int $ownerId, string $key, int $languageId, string $content, \DateTimeImmutable $now): void
     {
         $this->connection()->executeStatement(
             'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) '
@@ -136,7 +136,7 @@ class TextRepository extends ServiceEntityRepository
                 'key' => $key,
                 'language' => $languageId,
                 'content' => $content,
-                'now' => gmdate('Y-m-d H:i:s'),
+                'now' => $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
             ],
             ['owner' => ParameterType::INTEGER, 'language' => ParameterType::INTEGER],
         );
@@ -197,12 +197,12 @@ class TextRepository extends ServiceEntityRepository
      * Copies every text of one owner to another of the same kind (a section duplicate). The target must have no
      * text of its own yet: {@see \App\Service\Text\TextStore::copyOwner()} deletes the target's texts first.
      */
-    public function copyOwner(string $ownerKind, int $fromId, int $toId): int
+    public function copyOwner(string $ownerKind, int $fromId, int $toId, \DateTimeImmutable $now): int
     {
         return (int) $this->connection()->executeStatement(
             'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) '
             . 'SELECT id_text_owner_kinds, :to, text_key, id_languages, content, :now FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :from',
-            ['kind' => $ownerKind, 'from' => $fromId, 'to' => $toId, 'now' => gmdate('Y-m-d H:i:s')],
+            ['kind' => $ownerKind, 'from' => $fromId, 'to' => $toId, 'now' => $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s')],
         );
     }
 

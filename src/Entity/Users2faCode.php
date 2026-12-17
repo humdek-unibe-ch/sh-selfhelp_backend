@@ -14,6 +14,7 @@ use DateTimeInterface;
 #[ORM\Entity]
 #[ORM\Table(name: 'user_2fa_codes')]
 #[ORM\Index(name: 'idx_user_2fa_codes_id_users', columns: ['id_users'])]
+#[ORM\UniqueConstraint(name: 'uq_user_2fa_codes_challenge', columns: ['challenge'])]
 class Users2faCode
 {
     #[ORM\Id]
@@ -33,19 +34,28 @@ class Users2faCode
     #[ORM\Column(name: 'is_used', type: 'boolean')]
     private bool $isUsed = false;
 
+    #[ORM\Column(name: 'challenge', type: 'string', length: 36, unique: true, options: ['fixed' => true])]
+    private string $challenge;
+
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'id_users', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?User $user = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now, string $challenge)
     {
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $this->expiresAt = new \DateTimeImmutable('+10 minutes', new \DateTimeZone('UTC')); // Default 10 minute expiry
+        $this->createdAt = $now;
+        $this->expiresAt = $now->modify('+10 minutes'); // Default 10 minute expiry
+        $this->challenge = $challenge;
     }
 
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getChallenge(): string
+    {
+        return $this->challenge;
     }
 
     public function getCode(): ?string

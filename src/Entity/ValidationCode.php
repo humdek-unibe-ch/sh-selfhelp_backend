@@ -30,9 +30,9 @@ class ValidationCode
     #[ORM\JoinColumn(name: 'id_users', referencedColumnName: 'id', onDelete: 'CASCADE')]
     private ?User $user = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->created = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->created = $now;
     }
 
     public function getCode(): ?string

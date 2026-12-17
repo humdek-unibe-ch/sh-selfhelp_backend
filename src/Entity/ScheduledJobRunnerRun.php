@@ -74,9 +74,9 @@ class ScheduledJobRunnerRun
     #[ORM\Column(name: 'settings_snapshot', type: 'json', nullable: true)]
     private ?array $settingsSnapshot = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->startedAt = new \DateTime('now', new \DateTimeZone('UTC'));
+        $this->startedAt = \DateTime::createFromInterface($now);
     }
 
     public function getId(): ?int

@@ -44,9 +44,9 @@ class UserNavigationState
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $now;
     }
 
     public function getId(): ?int
@@ -119,9 +119,9 @@ class UserNavigationState
         return $this->updatedAt;
     }
 
-    public function touch(): static
+    public function touch(\DateTimeImmutable $now): static
     {
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $now;
 
         return $this;
     }

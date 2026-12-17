@@ -570,7 +570,7 @@ class ScheduledJobRepository extends ServiceEntityRepository
      *
      * @return ScheduledJob[]
      */
-    public function findQueuedReminderJobsForUserAndTable(int $userId, int $reminderTableId): array
+    public function findQueuedReminderJobsForUserAndTable(int $userId, int $reminderTableId, \DateTimeImmutable $now): array
     {
         /** @var list<ScheduledJob> $result */
         $result = $this->createScheduledJobsQueryBuilder()
@@ -581,7 +581,7 @@ class ScheduledJobRepository extends ServiceEntityRepository
             ->setParameter('userId', $userId)
             ->setParameter('reminderTableId', $reminderTableId)
             ->setParameter('status', 'queued')
-            ->setParameter('now', new \DateTime('now', new \DateTimeZone('UTC')))
+            ->setParameter('now', $now)
             ->getQuery()
             ->getResult();
 

@@ -58,9 +58,9 @@ class Transaction
     #[ORM\JoinColumn(name: 'id_users', referencedColumnName: 'id', onDelete: 'SET NULL')]
     private ?User $user = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->transactionTime = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->transactionTime = $now;
     }
 
     public function getId(): ?int

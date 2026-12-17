@@ -84,9 +84,9 @@ class ActionAssignment
     #[ORM\Column(name: 'assigned_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $assignedAt;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->assignedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->assignedAt = $now;
     }
 
     public function getId(): ?int

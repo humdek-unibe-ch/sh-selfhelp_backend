@@ -58,9 +58,9 @@ class Text
     #[ORM\Column(name: 'updated_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $updatedAt;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
     }
 
     public function getId(): ?int

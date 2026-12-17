@@ -128,13 +128,12 @@ class Plugin
     #[ORM\Column(name: 'notes', type: Types::TEXT, nullable: true)]
     private ?string $notes = null;
 
-    public function __construct(string $pluginId, string $name, string $version, string $pluginApiVersion)
+    public function __construct(string $pluginId, string $name, string $version, string $pluginApiVersion, \DateTimeImmutable $now)
     {
         $this->pluginId = $pluginId;
         $this->name = $name;
         $this->version = $version;
         $this->pluginApiVersion = $pluginApiVersion;
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->installedAt = $now;
         $this->updatedAt = $now;
     }
@@ -394,9 +393,9 @@ class Plugin
         return $this->updatedAt;
     }
 
-    public function touchUpdatedAt(): self
+    public function touchUpdatedAt(\DateTimeImmutable $now): self
     {
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
         return $this;
     }
 

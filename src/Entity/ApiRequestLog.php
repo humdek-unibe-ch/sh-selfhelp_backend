@@ -63,10 +63,10 @@ class ApiRequestLog
     #[ORM\Column(name: 'error_message', type: 'text', nullable: true)]
     private ?string $errorMessage = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->requestTime = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $this->responseTime = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->requestTime = $now;
+        $this->responseTime = $now;
     }
 
     // Getters and setters

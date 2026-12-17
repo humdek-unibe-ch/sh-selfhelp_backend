@@ -43,9 +43,9 @@ class PageSearchIndex
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $now;
     }
 
     public function getId(): ?int
@@ -82,10 +82,10 @@ class PageSearchIndex
         return $this->titleText;
     }
 
-    public function setTitleText(?string $titleText): static
+    public function setTitleText(?string $titleText, \DateTimeImmutable $now): static
     {
         $this->titleText = $titleText;
-        $this->touch();
+        $this->touch($now);
 
         return $this;
     }
@@ -95,10 +95,10 @@ class PageSearchIndex
         return $this->descriptionText;
     }
 
-    public function setDescriptionText(?string $descriptionText): static
+    public function setDescriptionText(?string $descriptionText, \DateTimeImmutable $now): static
     {
         $this->descriptionText = $descriptionText;
-        $this->touch();
+        $this->touch($now);
 
         return $this;
     }
@@ -108,10 +108,10 @@ class PageSearchIndex
         return $this->bodyText;
     }
 
-    public function setBodyText(?string $bodyText): static
+    public function setBodyText(?string $bodyText, \DateTimeImmutable $now): static
     {
         $this->bodyText = $bodyText;
-        $this->touch();
+        $this->touch($now);
 
         return $this;
     }
@@ -121,8 +121,8 @@ class PageSearchIndex
         return $this->updatedAt;
     }
 
-    public function touch(): void
+    public function touch(\DateTimeImmutable $now): void
     {
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $now;
     }
 }

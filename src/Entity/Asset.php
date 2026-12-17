@@ -73,11 +73,11 @@ class Asset
     #[ORM\InverseJoinColumn(name: 'id_groups', referencedColumnName: 'id', onDelete: 'CASCADE')]
     private Collection $groups;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
         $this->groups = new ArrayCollection();
-        $this->createdAt = new \DateTimeImmutable();
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->createdAt = $now;
+        $this->updatedAt = $now;
     }
 
     public function getId(): ?int
@@ -179,9 +179,9 @@ class Asset
         return $this->updatedAt;
     }
 
-    public function touch(): static
+    public function touch(\DateTimeImmutable $now): static
     {
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $now;
 
         return $this;
     }

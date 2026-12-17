@@ -149,9 +149,9 @@ class Revision
     #[ORM\Column(name: 'hidden_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $hiddenAt = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->createdAt = $now;
     }
 
     public function getId(): ?int

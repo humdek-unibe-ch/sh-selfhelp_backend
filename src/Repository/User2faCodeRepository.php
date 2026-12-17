@@ -13,8 +13,6 @@ use App\Entity\Users2faCode;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use App\Repository\UserRepository;
-use DateTime;
-use DateTimeImmutable;
 use DateTimeInterface;
 
 /**
@@ -33,29 +31,35 @@ class User2faCodeRepository extends ServiceEntityRepository
     /**
      * Inserts a new 2FA code for a user.
      */
-    public function insert(int $userId, string $code, DateTimeInterface $expiresAt): void
+    public function insert(int $userId, string $code, DateTimeInterface $expiresAt, \DateTimeImmutable $now, string $challenge): Users2faCode
     {
         $user = $this->userRepository->find($userId);
         if (!$user) {
-            // Or throw an exception, depending on how you want to handle missing users
-            return;
+            throw new \RuntimeException('Cannot store a two-factor code for an unknown user.');
         }
 
-        $user2faCode = new Users2faCode();
-        $user2faCode->setUser($user); // Set the User entity        
+        $user2faCode = new Users2faCode($now, $challenge);
+        $user2faCode->setUser($user);
         $user2faCode->setCode($code);
-        $user2faCode->setCreatedAt(new DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $user2faCode->setCreatedAt($now);
         $user2faCode->setExpiresAt($expiresAt);
         $user2faCode->setIsUsed(false);
 
         $this->getEntityManager()->persist($user2faCode);
         $this->getEntityManager()->flush();
+
+        return $user2faCode;
+    }
+
+    public function findByChallenge(string $challenge): ?Users2faCode
+    {
+        return $this->findOneBy(['challenge' => $challenge]);
     }
 
     /**
      * Finds a valid (non-expired, not used) 2FA code for a given user and code string.
      */
-    public function findValidCodeForUser(User $user, string $code): ?Users2faCode
+    public function findValidCodeForUser(User $user, string $code, \DateTimeImmutable $now): ?Users2faCode
     {
         /** @var Users2faCode|null $result */
         $result = $this->createQueryBuilder('u2c')
@@ -65,7 +69,7 @@ class User2faCodeRepository extends ServiceEntityRepository
             ->andWhere('u2c.isUsed = :isUsed')
             ->setParameter('user', $user)
             ->setParameter('code', $code)
-            ->setParameter('now', new DateTimeImmutable('now', new \DateTimeZone('UTC')), 'datetime_immutable')
+            ->setParameter('now', $now, 'datetime_immutable')
             ->setParameter('isUsed', false)
             ->getQuery()
             ->getOneOrNullResult();

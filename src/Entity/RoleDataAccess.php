@@ -64,16 +64,10 @@ class RoleDataAccess
     #[ORM\JoinColumn(name: 'id_resource_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private Lookup $resourceType;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-    }
-
-    #[ORM\PreUpdate]
-    public function updateTimestamp(): void
-    {
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->createdAt = $now;
+        $this->updatedAt = $now;
     }
 
     public function getId(): ?int

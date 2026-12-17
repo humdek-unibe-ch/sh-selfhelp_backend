@@ -67,13 +67,13 @@ class PluginFeatureFlag
     #[ORM\JoinColumn(name: 'id_updated_by_users', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
     private ?User $updatedBy = null;
 
-    public function __construct(Plugin $plugin, string $flagKey, string $scope = self::SCOPE_GLOBAL, string $scopeValue = '')
+    public function __construct(Plugin $plugin, string $flagKey, \DateTimeImmutable $now, string $scope = self::SCOPE_GLOBAL, string $scopeValue = '')
     {
         $this->plugin = $plugin;
         $this->flagKey = $flagKey;
         $this->scope = $scope;
         $this->scopeValue = $scopeValue;
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
     }
 
     public function getPlugin(): Plugin
@@ -101,10 +101,10 @@ class PluginFeatureFlag
         return $this->enabled;
     }
 
-    public function setEnabled(bool $enabled): self
+    public function setEnabled(bool $enabled, \DateTimeImmutable $now): self
     {
         $this->enabled = $enabled;
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
         return $this;
     }
 

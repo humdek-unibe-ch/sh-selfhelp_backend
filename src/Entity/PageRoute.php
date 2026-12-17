@@ -16,9 +16,9 @@ use Doctrine\ORM\Mapping as ORM;
  * A public, parameterized route contract for a CMS page.
  *
  * One {@see Page} can own several patterns (e.g. `/reset` plus
- * `/reset/{user_id}/{token}`). `path_pattern` uses Symfony route syntax
+ * `/reset/{token}`). `path_pattern` uses Symfony route syntax
  * (`/team/{record_id}`) and `requirements` maps each placeholder to a regex
- * (`{"record_id":"\\d+"}`). The {@see \App\Routing\PageRouteResolverService}
+ * (`{"record_id":"<PublicId::PATTERN>"}`). The {@see \App\Routing\PageRouteResolverService}
  * builds a Symfony RouteCollection from the active rows and matches the
  * incoming public path to a page keyword + route params.
  *
@@ -49,7 +49,7 @@ class PageRoute
     private ?string $pathPattern = null;
 
     /**
-     * Placeholder name -> regex requirement, e.g. {"record_id":"\\d+"}.
+     * Placeholder name -> regex requirement, e.g. {"record_id":"<PublicId::PATTERN>"}.
      *
      * @var array<string, string>|null
      */
@@ -71,9 +71,9 @@ class PageRoute
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $updatedAt = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTimeImmutable();
+        $this->createdAt = $now;
     }
 
     public function getId(): ?int

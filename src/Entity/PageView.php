@@ -50,9 +50,9 @@ class PageView
     #[ORM\Column(name: 'views', type: 'integer', options: ['default' => 1])]
     private int $views = 1;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->viewDate = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
+        $this->viewDate = $now->setTime(0, 0);
     }
 
     public function getId(): ?int

@@ -113,9 +113,9 @@ class AttentionItem
     #[ORM\Column(name: 'note', type: 'text', nullable: true)]
     private ?string $note = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->createdAt = $now;
     }
 
     public function getId(): ?int

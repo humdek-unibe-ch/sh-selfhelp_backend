@@ -107,9 +107,9 @@ class DataAccessAudit
     #[ORM\JoinColumn(name: 'id_permission_results', referencedColumnName: 'id', nullable: false)]
     private Lookup $permissionResult;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->createdAt = $now;
     }
 
     public function getId(): ?int

@@ -44,11 +44,11 @@ class DataTable
     #[ORM\OneToMany(mappedBy: 'dataTable', targetEntity: DataCol::class, cascade: ['persist', 'remove'])]
     private \Doctrine\Common\Collections\Collection $dataCols;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
         $this->dataRows = new \Doctrine\Common\Collections\ArrayCollection();
         $this->dataCols = new \Doctrine\Common\Collections\ArrayCollection();
-        $this->timestamp = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->timestamp = $now;
     }
     #[ORM\Id]
     #[ORM\GeneratedValue]

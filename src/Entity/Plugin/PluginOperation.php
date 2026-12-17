@@ -109,11 +109,11 @@ class PluginOperation
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
-    public function __construct(string $pluginId, string $type)
+    public function __construct(string $pluginId, string $type, \DateTimeImmutable $now)
     {
         $this->pluginId = $pluginId;
         $this->type = $type;
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->createdAt = $now;
     }
 
     public function getId(): ?int
@@ -248,9 +248,9 @@ class PluginOperation
     }
 
     /** @param array<string,mixed> $entry */
-    public function appendLog(array $entry): self
+    public function appendLog(array $entry, \DateTimeImmutable $now): self
     {
-        $entry['ts'] ??= (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(DATE_ATOM);
+        $entry['ts'] ??= $now->format(DATE_ATOM);
         $logs = $this->logsJson ?? [];
         $logs[] = $entry;
         $this->logsJson = $logs;

@@ -80,9 +80,9 @@ class CmsApp
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $updatedAt = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTimeImmutable();
+        $this->createdAt = $now;
     }
 
     public function getId(): ?int
@@ -196,9 +196,9 @@ class CmsApp
         return $this->updatedAt;
     }
 
-    public function touchUpdatedAt(): static
+    public function touchUpdatedAt(\DateTimeImmutable $now): static
     {
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $now;
 
         return $this;
     }

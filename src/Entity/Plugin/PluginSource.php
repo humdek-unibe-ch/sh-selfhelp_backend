@@ -89,12 +89,11 @@ class PluginSource
     #[ORM\Column(name: 'updated_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $updatedAt;
 
-    public function __construct(string $name, string $kind, string $url)
+    public function __construct(string $name, string $kind, string $url, \DateTimeImmutable $now)
     {
         $this->name = $name;
         $this->kind = $kind;
         $this->url = $url;
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->createdAt = $now;
         $this->updatedAt = $now;
     }
@@ -224,9 +223,9 @@ class PluginSource
         return $this->updatedAt;
     }
 
-    public function touchUpdatedAt(): self
+    public function touchUpdatedAt(\DateTimeImmutable $now): self
     {
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
         return $this;
     }
 }

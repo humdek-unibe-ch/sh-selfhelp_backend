@@ -57,11 +57,11 @@ class PluginSetting
     #[ORM\JoinColumn(name: 'id_users_updated', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
     private ?User $updatedBy = null;
 
-    public function __construct(string $pluginId, string $settingKey)
+    public function __construct(string $pluginId, string $settingKey, \DateTimeImmutable $now)
     {
         $this->pluginId = $pluginId;
         $this->settingKey = $settingKey;
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
     }
 
     public function getId(): ?int
@@ -109,9 +109,9 @@ class PluginSetting
         return $this->updatedAt;
     }
 
-    public function touch(?User $by): self
+    public function touch(?User $by, \DateTimeImmutable $now): self
     {
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
         $this->updatedBy = $by;
 
         return $this;

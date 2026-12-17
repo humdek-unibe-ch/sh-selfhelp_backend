@@ -73,9 +73,9 @@ class ActionTriggerLog
     #[ORM\Column(name: 'id_scheduled_jobs', type: 'integer', nullable: true)]
     private ?int $planJobId = null;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->occurredAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->occurredAt = $now;
     }
 
     public function getId(): ?int

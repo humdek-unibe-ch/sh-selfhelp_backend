@@ -173,7 +173,7 @@ class SystemUpdateOperation
      *
      * @throws \InvalidArgumentException when the kind is not one of {@see KINDS}
      */
-    public function __construct(string $instanceId, string $operationId, string $targetVersion, string $kind)
+    public function __construct(string $instanceId, string $operationId, string $targetVersion, string $kind, \DateTimeImmutable $now)
     {
         if (!in_array($kind, self::KINDS, true)) {
             throw new \InvalidArgumentException(sprintf('An update operation needs a kind: one of "%s", got "%s".', implode('", "', self::KINDS), $kind));
@@ -183,7 +183,6 @@ class SystemUpdateOperation
         $this->operationId = $operationId;
         $this->targetVersion = $targetVersion;
         $this->kind = $kind;
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->requestedAt = $now;
         $this->updatedAt = $now;
     }
@@ -271,10 +270,10 @@ class SystemUpdateOperation
         return $this->status;
     }
 
-    public function setStatus(string $status): self
+    public function setStatus(string $status, \DateTimeImmutable $now): self
     {
         $this->status = $status;
-        return $this->touch();
+        return $this->touch($now);
     }
 
     public function getProgressPercent(): int
@@ -282,10 +281,10 @@ class SystemUpdateOperation
         return $this->progressPercent;
     }
 
-    public function setProgressPercent(int $progressPercent): self
+    public function setProgressPercent(int $progressPercent, \DateTimeImmutable $now): self
     {
         $this->progressPercent = max(0, min(100, $progressPercent));
-        return $this->touch();
+        return $this->touch($now);
     }
 
     /** @return array<int,array<string,mixed>>|null */
@@ -295,10 +294,10 @@ class SystemUpdateOperation
     }
 
     /** @param array<int,array<string,mixed>>|null $stepsJson */
-    public function setStepsJson(?array $stepsJson): self
+    public function setStepsJson(?array $stepsJson, \DateTimeImmutable $now): self
     {
         $this->stepsJson = $stepsJson;
-        return $this->touch();
+        return $this->touch($now);
     }
 
     public function getMessage(): ?string
@@ -306,10 +305,10 @@ class SystemUpdateOperation
         return $this->message;
     }
 
-    public function setMessage(?string $message): self
+    public function setMessage(?string $message, \DateTimeImmutable $now): self
     {
         $this->message = $message;
-        return $this->touch();
+        return $this->touch($now);
     }
 
     public function isAcceptedMigrationRisk(): bool
@@ -344,9 +343,9 @@ class SystemUpdateOperation
         return $this->updatedAt;
     }
 
-    private function touch(): self
+    private function touch(\DateTimeImmutable $now): self
     {
-        $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $now;
         return $this;
     }
 }
