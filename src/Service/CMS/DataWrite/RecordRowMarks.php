@@ -14,6 +14,7 @@ use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * What a write sets on a record row besides the data: the trigger type, the
@@ -27,6 +28,7 @@ class RecordRowMarks extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly LookupService $lookupService,
         private readonly UserContextService $userContextService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -70,7 +72,7 @@ class RecordRowMarks extends BaseService
     public function markDeletedForDeletedTrigger(DataRow $dataRow, array $data): void
     {
         if ($this->triggerCodeOf($data) === LookupService::ACTION_TRIGGER_TYPES_DELETED) {
-            $dataRow->markDeleted($this->userReference($this->userContextService->getCurrentUser()));
+            $dataRow->markDeleted(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), $this->userReference($this->userContextService->getCurrentUser()));
         }
     }
 
@@ -105,6 +107,17 @@ class RecordRowMarks extends BaseService
     {
         if ($pageRef !== null) {
             $dataRow->setPageRef($pageRef);
+        }
+    }
+
+    /**
+     * The record now carries the prompt of its latest write that named one (F421). A write that names none
+     * never clears it, so a record keeps the job it was saved after.
+     */
+    public function stampPromptRef(DataRow $dataRow, ?string $promptRef): void
+    {
+        if ($promptRef !== null) {
+            $dataRow->setPromptRef($promptRef);
         }
     }
 }

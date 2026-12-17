@@ -25,6 +25,7 @@ use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Text\SystemTextResolver;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mime\Email;
 
@@ -50,6 +51,8 @@ class JobSchedulerService extends BaseService
         private readonly AssetVersionService $assetVersions,
         private readonly SystemTextResolver $systemTexts,
         private readonly TranslationResolver $translations,
+        private readonly ClockInterface $clock,
+        private readonly UserClock $userClock,
     ) {
     }
 
@@ -193,7 +196,8 @@ class JobSchedulerService extends BaseService
      */
     public function wakeSchedulerWhenDue(ScheduledJob $job): void
     {
-        if ($job->getDateToBeExecuted() <= new \DateTimeImmutable('now', new \DateTimeZone('UTC'))) {
+        $dueAt = \DateTimeImmutable::createFromInterface($job->getDateToBeExecuted())->setTimezone(new \DateTimeZone('UTC'));
+        if ($dueAt <= $this->userClock->now($job->getUser()?->getId())) {
             $this->wakeSignal->pushAfterCommit();
         }
     }
@@ -233,7 +237,7 @@ class JobSchedulerService extends BaseService
         $jobData = [
             'type' => LookupService::JOB_TYPES_EMAIL,
             'description' => 'User account validation email',
-            'date_to_be_executed' => new \DateTime('now', new \DateTimeZone('UTC')),
+            'date_to_be_executed' => \DateTime::createFromInterface($this->userClock->now($userId))->setTimezone(new \DateTimeZone('UTC')),
             'users' => [$userId],
             'email_config' => $defaultConfig,
             'recipients' => $this->systemEmailRecipients($defaultConfig, $this->em->getRepository(User::class)->find($userId)),
@@ -316,7 +320,7 @@ class JobSchedulerService extends BaseService
         $jobData = [
             'type' => LookupService::JOB_TYPES_EMAIL,
             'description' => $emailConfig['subject'] ?? 'Email job',
-            'date_to_be_executed' => $dateToExecute ?? new \DateTime('now', new \DateTimeZone('UTC')),
+            'date_to_be_executed' => $dateToExecute ?? \DateTime::createFromInterface($this->userClock->now($userId))->setTimezone(new \DateTimeZone('UTC')),
             'email_config' => $emailConfig,
         ];
 
@@ -364,7 +368,7 @@ class JobSchedulerService extends BaseService
 
         $dateToBeExecuted = $jobData['date_to_be_executed'] ?? null;
 
-        $scheduledJob = new ScheduledJob();
+        $scheduledJob = new ScheduledJob(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $scheduledJob->setUser($user);
         $scheduledJob->setJobType($jobType);
         $scheduledJob->setStatus($status);
@@ -372,7 +376,7 @@ class JobSchedulerService extends BaseService
         $scheduledJob->setDateToBeExecuted(
             $dateToBeExecuted instanceof \DateTimeInterface
                 ? $dateToBeExecuted
-                : new \DateTime('now', new \DateTimeZone('UTC'))
+                : \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))
         );
 
         if (isset($jobData['action']) && $jobData['action'] instanceof Action) {
@@ -548,15 +552,32 @@ class JobSchedulerService extends BaseService
     private function storeRecipients(ScheduledJob $job, array $jobData): void
     {
         $explicit = $jobData['recipients'] ?? null;
-        if (!is_array($explicit)) {
-            return;
-        }
-
-        foreach ($explicit as $recipient) {
-            if (is_array($recipient)) {
-                $this->persistRecipientSnapshot($job, $this->asAssocArray($recipient));
+        if (is_array($explicit)) {
+            foreach ($explicit as $recipient) {
+                if (is_array($recipient)) {
+                    $this->persistRecipientSnapshot($job, $this->asAssocArray($recipient));
+                }
             }
         }
+
+        if ($job->getJobType()->getLookupCode() !== LookupService::JOB_TYPES_NOTIFICATION) {
+            return;
+        }
+        $user = $job->getUser();
+        if (!$user instanceof User) {
+            return;
+        }
+        foreach ($job->getRecipients() as $existing) {
+            if ($existing->getChannel() === ScheduledJobRecipient::CHANNEL_NOTIFICATION) {
+                return;
+            }
+        }
+        $this->persistRecipientSnapshot($job, [
+            'channel' => ScheduledJobRecipient::CHANNEL_NOTIFICATION,
+            'recipient_type' => ScheduledJobRecipient::RECIPIENT_TYPE_TO,
+            'user_id' => $user->getId(),
+            'resolved_from' => ScheduledJobRecipient::RESOLVED_FROM_USER,
+        ]);
     }
 
     /**
@@ -592,7 +613,7 @@ class JobSchedulerService extends BaseService
                 : ScheduledJobRecipient::RESOLVED_FROM_EXTERNAL_EMAIL;
         }
 
-        $snapshot = new ScheduledJobRecipient();
+        $snapshot = new ScheduledJobRecipient(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $snapshot->setScheduledJob($job);
         $snapshot->setUser($user);
         $snapshot->setChannel($this->asString($recipient['channel'] ?? ScheduledJobRecipient::CHANNEL_EMAIL));

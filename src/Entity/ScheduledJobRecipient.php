@@ -78,9 +78,13 @@ class ScheduledJobRecipient
     #[ORM\Column(name: 'created_at', type: 'datetime')]
     private \DateTimeInterface $createdAt;
 
-    public function __construct()
+    /** When this recipient first opened the push (UTC); NULL until then. */
+    #[ORM\Column(name: 'opened_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $openedAt = null;
+
+    public function __construct(\DateTimeImmutable $now)
     {
-        $this->createdAt = new \DateTime('now', new \DateTimeZone('UTC'));
+        $this->createdAt = \DateTime::createFromInterface($now);
     }
 
     public function getId(): ?int
@@ -168,6 +172,24 @@ class ScheduledJobRecipient
     public function getCreatedAt(): \DateTimeInterface
     {
         return $this->createdAt;
+    }
+
+    public function getOpenedAt(): ?\DateTimeImmutable
+    {
+        return $this->openedAt;
+    }
+
+    /**
+     * Record the first open. Returns false when this recipient already opened the push.
+     */
+    public function markOpened(\DateTimeImmutable $at): bool
+    {
+        if ($this->openedAt !== null) {
+            return false;
+        }
+        $this->openedAt = $at;
+
+        return true;
     }
 
     public function setCreatedAt(\DateTimeInterface $createdAt): self

@@ -13,7 +13,9 @@ use App\Security\JWTService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Mercure\MercureTopicResolver;
+use App\Service\Sync\RealtimeEventNames;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mercure\HubInterface;
@@ -34,6 +36,7 @@ class AdminUserImpersonationService extends BaseService
         private readonly LoggerInterface $logger,
         private readonly AdminUserReader $reader,
         private readonly AdminUserWriteRunner $writes,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -115,7 +118,7 @@ class AdminUserImpersonationService extends BaseService
         // its banner state without polling. Best-effort — a hub outage
         // does NOT abort the impersonation start; the client-side
         // setTimeout(expires_in) safety-net still tears the banner down.
-        $expiresAt = time() + $this->asInt($tokenData['expires_in']);
+        $expiresAt = $this->clock->now()->getTimestamp() + $this->asInt($tokenData['expires_in']);
         $this->publishImpersonationEvent($targetUserId, [
             'active'         => true,
             'targetEmail'    => $targetUser->getEmail(),
@@ -200,7 +203,7 @@ class AdminUserImpersonationService extends BaseService
                 json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
                 true,
                 null,
-                'impersonation-status'
+                RealtimeEventNames::IMPERSONATION_STATUS
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('Failed to publish impersonation-status to Mercure hub', [

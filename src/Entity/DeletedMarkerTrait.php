@@ -17,7 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * An item with `deleted_at` set is hidden from lists, inactive and restorable; nothing is
  * removed. Used by `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`,
- * `data_tables`, `data_cols`, `data_rows` and `cms_apps`. Rows are read through
+ * `data_tables`, `data_cols`, `data_rows`, `cms_apps`, `languages` and `firebase_apps`. Rows are read through
  * {@see \App\Util\DeletedFilter} and marked or restored through
  * {@see \App\Service\Core\DeletedMarker}, so a reader cannot forget the condition.
  *
@@ -49,11 +49,11 @@ trait DeletedMarkerTrait
         return $this->deletedAt !== null;
     }
 
-    /** Mark the item deleted now (UTC) by `$by`; marking an item that is already deleted keeps the first mark. */
-    public function markDeleted(?User $by = null, ?\DateTimeImmutable $at = null): static
+    /** Mark the item deleted at `$at` (UTC) by `$by`; marking an item that is already deleted keeps the first mark. */
+    public function markDeleted(\DateTimeImmutable $at, ?User $by = null): static
     {
         if ($this->deletedAt === null) {
-            $this->deletedAt = $at ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $this->deletedAt = $at;
             $this->deletedBy = $by;
         }
 

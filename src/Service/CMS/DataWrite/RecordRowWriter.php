@@ -20,8 +20,10 @@ use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -39,6 +41,7 @@ class RecordRowWriter extends BaseService
         private readonly RecordWriteGuard $writeGuard,
         private readonly RecordRowMarks $rowMarks,
         private readonly LanguageRepository $languageRepository,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -74,7 +77,7 @@ class RecordRowWriter extends BaseService
         $stateBefore = $this->dataRevisionService->liveState($recordId);
 
         // Update timestamp and trigger type (use UTC for consistency)
-        $dataRow->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $dataRow->setTimestamp(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         if ($reassignOwner) {
             $ownerId = $this->asIntOrNull($data['id_users'] ?? null);
             $dataRow->setOwner($ownerId === null ? null : $this->entityManager->getReference(User::class, $ownerId));
@@ -85,6 +88,7 @@ class RecordRowWriter extends BaseService
         $this->rowMarks->markDeletedForDeletedTrigger($dataRow, $data);
         $this->rowMarks->stampContentRef($dataRow, $context->contentRef);
         $this->rowMarks->stampPageRef($dataRow, $context->pageRef);
+        $this->rowMarks->stampPromptRef($dataRow, $context->promptRef);
 
         // Strip reserved/row-metadata keys (id_users, trigger_type, ...) so they
         // never become dynamic data columns, then resolve columns by immutable key.
@@ -182,10 +186,10 @@ class RecordRowWriter extends BaseService
         $this->assertTranslationsNameKnownLanguages($data);
 
         // Create data row
-        $dataRow = new DataRow();
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+        $dataRow = new DataRow($now, PublicId::generate());
         $dataRow->setDataTable($dataTable);
-        // DataRow constructor already sets UTC timestamp, but override if needed
-        $dataRow->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $dataRow->setTimestamp($now);
         $ownerId = $this->asIntOrNull($data['id_users'] ?? null);
         $dataRow->setOwner($ownerId === null ? null : $this->entityManager->getReference(User::class, $ownerId));
 
@@ -194,6 +198,7 @@ class RecordRowWriter extends BaseService
         $this->rowMarks->markDeletedForDeletedTrigger($dataRow, $data);
         $dataRow->setContentRef($context->contentRef);
         $dataRow->setPageRef($context->pageRef);
+        $this->rowMarks->stampPromptRef($dataRow, $context->promptRef);
 
         $this->entityManager->persist($dataRow);
         $this->entityManager->flush(); // Flush to get the ID

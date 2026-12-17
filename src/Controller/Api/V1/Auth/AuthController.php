@@ -17,9 +17,12 @@ use App\Service\Auth\LoginService;
 use App\Service\Auth\PasswordResetService;
 use App\Service\Auth\RegistrationService;
 use App\Service\Auth\UserDataService;
+use App\Service\Auth\UserContextService;
 use App\Service\Auth\UserValidationService;
 use App\Service\Core\ApiResponseFormatter;
+use App\Service\Push\DeviceService;
 use App\Service\JSON\JsonSchemaValidationService;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -54,6 +57,9 @@ class AuthController extends AbstractController
         private readonly RegistrationService $registrationService,
         private readonly PasswordResetService $passwordResetService,
         private readonly AuthThrottleService $authThrottle,
+        private readonly ClockInterface $clock,
+        private readonly UserContextService $userContextService,
+        private readonly DeviceService $devices,
     ) {
     }
 
@@ -64,7 +70,7 @@ class AuthController extends AbstractController
      */
     private function tooManyAttempts(RateLimit $limit, string $messageKey = 'server.auth.too_many_attempts'): JsonResponse
     {
-        $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+        $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - $this->clock->now()->getTimestamp());
         $response = $this->responseFormatter->formatError(
             substr($messageKey, strrpos($messageKey, '.') + 1),
             Response::HTTP_TOO_MANY_REQUESTS,
@@ -121,14 +127,16 @@ class AuthController extends AbstractController
 
             // If the user is found check if 2FA is required
             if ($user->isTwoFactorRequired()) {
-                $code = $this->loginService->issueTwoFactorCode((int) $user->getId());
-                $emailSent = $this->userValidationService->send2faEmail((int) $user->getId(), $code);
+                $challenge = $this->loginService->issueTwoFactorCode((int) $user->getId());
+                $row = $this->loginService->twoFactorRow($challenge);
+                $code = $row?->getCode();
+                $emailSent = is_string($code) && $this->userValidationService->send2faEmail((int) $user->getId(), (int) $code);
                 if (!$emailSent) {
                     return $this->responseFormatter->formatError('two_factor_email_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.two_factor_email_failed');
                 }
                 return $this->responseFormatter->formatSuccess([
                     'requires_2fa' => true,
-                    'id_users' => $user->getId()
+                    'challenge' => $challenge,
                 ], 'responses/auth/2fa_required', Response::HTTP_OK, true);
             }
 
@@ -177,28 +185,24 @@ class AuthController extends AbstractController
         try {
             // Validate request against JSON schema
             $data = $this->validateRequest($request, 'requests/auth/2fa_verify', $this->jsonSchemaValidationService);
-            $code = $this->asStringField($data, 'code'); // Schema ensures 'code' exists
-            $userId = $this->asIntField($data, 'id_users'); // Schema ensures 'id_users' exists
+            $code = $this->asStringField($data, 'code');
+            $challenge = $this->asStringField($data, 'challenge');
 
-            $attempt = $this->authThrottle->twoFactor($request, $userId);
+            $row = $this->loginService->twoFactorRow($challenge);
+            $userId = $row?->getUser()?->getId() ?? 0;
+            $attempt = $this->authThrottle->twoFactor($request, (int) $userId);
             $blocked = $attempt->blockedBy();
             if ($blocked !== null) {
                 return $this->tooManyAttempts($blocked);
             }
 
-            $verified = $this->loginService->verifyTwoFactorCode($userId, $code);
-
-            if (!$verified) {
-                $attempt->failed();
-                return $this->responseFormatter->formatError('invalid_verification_code', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.invalid_verification_code');
-            }
-            $attempt->succeeded();
-
-            $user = $this->loginService->findUser($userId);
+            $user = $this->loginService->verifyTwoFactorChallenge($challenge, $code);
 
             if (!$user) {
-                return $this->responseFormatter->formatError('user_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.auth.user_not_found');
+                $attempt->failed();
+                throw ServiceException::keyed('two_factor_invalid', 'server.auth.invalid_verification_code', Response::HTTP_UNAUTHORIZED);
             }
+            $attempt->succeeded();
 
             $token = $this->jwtService->createToken($user);
             $refreshToken = $this->jwtService->createRefreshToken($user);
@@ -218,10 +222,10 @@ class AuthController extends AbstractController
                 ]
             ], 'responses/auth/2fa_verify', Response::HTTP_OK, true);
         } catch (RequestValidationException $e) {
-            // Let the ApiExceptionListener handle this
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\InvalidArgumentException $e) {
-            // Let the ApiExceptionListener handle this too
             throw $e;
         } catch (\Exception $e) {
             $this->logDebugException('twoFactorVerify', $e);
@@ -313,6 +317,13 @@ class AuthController extends AbstractController
                 }
             }
             $refreshTokenString = $data['refresh_token'] ?? null;
+            $deviceToken = $data['device_token'] ?? null;
+            if (is_string($deviceToken) && $deviceToken !== '') {
+                $currentUser = $this->userContextService->getCurrentUser();
+                if ($currentUser !== null && $currentUser->getId() !== null) {
+                    $this->devices->remove($currentUser->getId(), $deviceToken);
+                }
+            }
 
             if (!$refreshTokenString) {
                 return $this->responseFormatter->formatSuccess([
@@ -428,14 +439,13 @@ class AuthController extends AbstractController
     {
         try {
             $data = $this->validateRequest($request, 'requests/auth/reset_password', $this->jsonSchemaValidationService);
-            $userId = $this->asIntField($data, 'id_users');
             $token = $this->asStringField($data, 'token');
             $password = $this->asStringField($data, 'password');
 
-            $reset = $this->passwordResetService->resetPassword($userId, $token, $password);
+            $reset = $this->passwordResetService->resetPassword($token, $password);
 
             if (!$reset) {
-                return $this->responseFormatter->formatError('invalid_reset_link', Response::HTTP_BAD_REQUEST, messageKey: 'server.password_reset.invalid_link');
+                return $this->responseFormatter->formatError('reset_token_invalid', Response::HTTP_BAD_REQUEST, messageKey: 'server.password_reset.invalid_link');
             }
 
             return $this->responseFormatter->formatSuccess(
@@ -446,6 +456,8 @@ class AuthController extends AbstractController
             );
         } catch (RequestValidationException $e) {
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
             $this->logDebugException('resetPassword', $e);
             $this->logger->error('Reset-password error', ['exception' => $e->getMessage()]);

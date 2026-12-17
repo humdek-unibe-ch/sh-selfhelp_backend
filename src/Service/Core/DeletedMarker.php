@@ -11,6 +11,7 @@ namespace App\Service\Core;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * Sets and clears the deletion marker of an item (contract C3): `deleted_at` (UTC) and `id_deleted_by_users`.
@@ -38,10 +39,12 @@ final class DeletedMarker
         'data_rows',
         'cms_apps',
         'languages',
+        'firebase_apps',
     ];
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -58,7 +61,7 @@ final class DeletedMarker
 
         return (int) $this->connection()->executeStatement(
             'UPDATE `' . $table . '` SET deleted_at = :at, id_deleted_by_users = :by WHERE id = :id AND deleted_at IS NULL',
-            ['at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'), 'by' => $byUserId, 'id' => $id],
+            ['at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'), 'by' => $byUserId, 'id' => $id],
         ) === 1;
     }
 

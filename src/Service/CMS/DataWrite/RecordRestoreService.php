@@ -20,6 +20,7 @@ use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Versioning\VersionRef;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -42,6 +43,7 @@ class RecordRestoreService extends BaseService
         private readonly RecordRowMarks $rowMarks,
         private readonly RecordChangeAnnouncer $announcer,
         private readonly DataService $dataService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -154,10 +156,11 @@ class RecordRestoreService extends BaseService
             $this->dataRestoreService->apply($plan);
 
             // The owner is not touched: a restore changes what the record says, not whose it is.
-            $dataRow->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+            $dataRow->setTimestamp(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
             $dataRow->setIdActionTriggerTypes($this->rowMarks->getTriggerTypeId(['trigger_type' => LookupService::ACTION_TRIGGER_TYPES_UPDATED]));
             $this->rowMarks->stampContentRef($dataRow, $context->contentRef);
             $this->rowMarks->stampPageRef($dataRow, $context->pageRef);
+            $this->rowMarks->stampPromptRef($dataRow, $context->promptRef);
 
             $transaction = $this->transactionService->logTransaction(
                 'update',

@@ -10,7 +10,7 @@ namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
-#[ORM\Entity]
+#[ORM\Entity(repositoryClass: \App\Repository\DataRowRepository::class)]
 #[ORM\Table(name: 'data_rows')]
 #[ORM\Index(name: 'idx_data_rows_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 #[ORM\Index(name: 'idx_data_rows_id_excluded_by_users', columns: ['id_excluded_by_users'])]
@@ -21,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
 // index, so the "not deleted" condition is answered from the index (see the migration).
 #[ORM\Index(name: 'idx_data_rows_table_timestamp', columns: ['id_data_tables', 'timestamp', 'id', 'deleted_at'])]
 #[ORM\Index(name: 'idx_data_rows_table_user_timestamp', columns: ['id_data_tables', 'id_users', 'timestamp', 'id', 'deleted_at'])]
+#[ORM\UniqueConstraint(name: 'uq_data_rows_public_id', columns: ['public_id'])]
 class DataRow
 {
     /** `deleted_at` and `id_deleted_by_users`: the deleted marker of a record (contract C3, F23). */
@@ -36,10 +37,11 @@ class DataRow
     #[ORM\OneToMany(mappedBy: 'dataRow', targetEntity: DataCell::class, cascade: ['persist', 'remove'])]
     private \Doctrine\Common\Collections\Collection $dataCells;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $now, string $publicId)
     {
         $this->dataCells = new \Doctrine\Common\Collections\ArrayCollection();
-        $this->timestamp = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->timestamp = $now;
+        $this->publicId = $publicId;
     }
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -49,6 +51,9 @@ class DataRow
 
     #[ORM\Column(name: 'timestamp', type: 'datetime_immutable')]
     private \DateTimeImmutable $timestamp;
+
+    #[ORM\Column(name: 'public_id', type: 'string', length: 36, unique: true, options: ['fixed' => true])]
+    private string $publicId;
 
     /** The owner; NULL for an anonymous submission. A user is removed only after UserDataCleanerService removed their rows (rule 2.11). */
     #[ORM\ManyToOne(targetEntity: User::class)]
@@ -85,6 +90,13 @@ class DataRow
     private ?string $pageRef = null;
 
     /**
+     * The push this record was saved after (`job:<job id>`, F421). NULL when no write named a prompt.
+     * The row keeps the newest prompt any write named; a write without one never clears it.
+     */
+    #[ORM\Column(name: 'prompt_ref', type: 'string', length: 191, nullable: true)]
+    private ?string $promptRef = null;
+
+    /**
      * When an analyst excluded the record from analysis (contract C12), UTC; NULL: included. An analysis mark only:
      * the record stays visible to its owner and on pages, and the data browser marks it. Set and cleared by
      * `DataRevisionService` through the `exclude` / `include` routes, each with a record revision.
@@ -100,6 +112,11 @@ class DataRow
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'id_excluded_by_users', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
     private ?User $excludedBy = null;
+
+    public function getPublicId(): string
+    {
+        return $this->publicId;
+    }
 
     public function getId(): ?int
     {
@@ -213,6 +230,18 @@ class DataRow
     public function setPageRef(?string $pageRef): static
     {
         $this->pageRef = $pageRef;
+
+        return $this;
+    }
+
+    public function getPromptRef(): ?string
+    {
+        return $this->promptRef;
+    }
+
+    public function setPromptRef(?string $promptRef): static
+    {
+        $this->promptRef = $promptRef;
 
         return $this;
     }
