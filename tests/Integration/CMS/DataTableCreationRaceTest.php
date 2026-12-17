@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -66,8 +67,8 @@ final class DataTableCreationRaceTest extends QaKernelTestCase
         );
         $this->winnerTableId = $this->coerceInt($this->committed->lastInsertId());
         $this->committed->executeStatement(
-            'INSERT INTO data_rows (id_data_tables, timestamp, id_users, version) VALUES (:t, UTC_TIMESTAMP(), NULL, 1)',
-            ['t' => $this->winnerTableId],
+            'INSERT INTO data_rows (id_data_tables, timestamp, id_users, version, public_id) VALUES (:t, UTC_TIMESTAMP(), NULL, 1, :p)',
+            ['t' => $this->winnerTableId, 'p' => PublicId::generate()],
         );
 
         $recordId = $this->service(DataService::class)->saveData(

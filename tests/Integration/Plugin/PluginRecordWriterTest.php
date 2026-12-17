@@ -85,7 +85,7 @@ final class PluginRecordWriterTest extends QaKernelTestCase
         $this->connection = $this->em->getConnection();
         $this->plugin = QaUsersPluginFixture::install($this->em, $this->invalidator);
 
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $groups = new GroupFactory($this->em);
         $access = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
 

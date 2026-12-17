@@ -157,12 +157,13 @@ final class FormListPerfDataset
         // light one, the rest to 5,000 other user ids (the column has no foreign key); every 100th
         // record is soft deleted (trigger type and the deleted marker `deleted_at`, contract C3) so that readers have to leave it out.
         $this->db->executeStatement(sprintf(
-            'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types, deleted_at) '
+            'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types, deleted_at, public_id) '
             . 'WITH RECURSIVE seq (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < %d) '
             . "SELECT %d, TIMESTAMP('2024-01-01 00:00:00') + INTERVAL n MINUTE, "
             . 'CASE WHEN n %% 10 = 0 THEN %d WHEN n %% 5000 = 1 THEN %d ELSE 100000 + (n %% 5000) END, '
             . 'CASE WHEN n %% 100 = 0 THEN %d ELSE %d END, '
-            . 'CASE WHEN n %% 100 = 0 THEN UTC_TIMESTAMP() ELSE NULL END '
+            . 'CASE WHEN n %% 100 = 0 THEN UTC_TIMESTAMP() ELSE NULL END, '
+            . "LOWER(CONCAT(SUBSTR(MD5(CONCAT('p', n)), 1, 8), '-', SUBSTR(MD5(CONCAT('p', n)), 9, 4), '-4', SUBSTR(MD5(CONCAT('p', n)), 14, 3), '-a', SUBSTR(MD5(CONCAT('p', n)), 18, 3), '-', SUBSTR(MD5(CONCAT('p', n)), 21, 12))) "
             . 'FROM seq ORDER BY n',
             $rows,
             $tableId,

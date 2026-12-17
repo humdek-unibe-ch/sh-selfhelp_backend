@@ -41,7 +41,7 @@ final class ActionPlanInTransactionTest extends QaKernelTestCase
 
     private function users(): UserFactory
     {
-        return new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        return new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
     }
 
     /**

@@ -95,9 +95,10 @@ final class ReleaseManifestWaveTest extends TestCase
         $migration = (string) file_get_contents(
             dirname(__DIR__, 3) . '/migrations/Version20260710093044.php',
         );
-        self::assertStringContainsString("'/validate/{user_id}/{token}'", $migration);
-        self::assertStringContainsString("'/reset/{user_id}/{token}'", $migration);
-        self::assertStringContainsString("'token' => '[A-Za-z0-9._~-]+'", $migration);
+        self::assertStringContainsString("'/validate/{token}'", $migration);
+        self::assertStringContainsString("'/reset/{token}'", $migration);
+        self::assertStringContainsString("'token' => '[a-f0-9]{32}'", $migration);
+        self::assertStringContainsString("'token' => '[a-f0-9]{64}'", $migration);
     }
 
     /**

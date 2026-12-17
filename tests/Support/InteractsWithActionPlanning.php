@@ -170,6 +170,7 @@ trait InteractsWithActionPlanning
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $user = $this->planningUsers->createUser('qa.plan.' . $slug . '@tpfwb.test', 'QA ' . $slug, $groups);
         if ($test) {
@@ -199,6 +200,7 @@ trait InteractsWithActionPlanning
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $user = $this->planningUsers->createUser('qa.plan.' . $slug . '@tpfwb.test', 'QA ' . $slug, $groups, [$role]);
 

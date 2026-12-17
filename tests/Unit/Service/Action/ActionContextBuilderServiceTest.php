@@ -11,6 +11,7 @@ namespace App\Tests\Unit\Service\Action;
 
 use App\Entity\DataRow;
 use App\Entity\DataTable;
+use App\Repository\UserRepository;
 use App\Service\Action\ActionContextBuilderService;
 use PHPUnit\Framework\TestCase;
 
@@ -19,13 +20,16 @@ use PHPUnit\Framework\TestCase;
  */
 final class ActionContextBuilderServiceTest extends TestCase
 {
+    private const RECORD_PUBLIC = '22222222-2222-4222-8222-222222222222';
+    private const USER_PUBLIC = '11111111-1111-4111-8111-111111111111';
+
     public function testBuildInjectsRecordIdUserIdAndTriggerTypeIntoSubmittedValues(): void
     {
         $dataRow = $this->createStub(DataRow::class);
-        $dataRow->method('getId')->willReturn(777);
+        $dataRow->method('getPublicId')->willReturn(self::RECORD_PUBLIC);
         $dataTable = $this->createStub(DataTable::class);
 
-        $context = (new ActionContextBuilderService())->build(
+        $context = $this->builder()->build(
             $dataTable,
             $dataRow,
             ['qa_answer' => 'value'],
@@ -35,8 +39,8 @@ final class ActionContextBuilderServiceTest extends TestCase
         );
 
         self::assertSame('value', $context->submittedValues['qa_answer']);
-        self::assertSame(777, $context->submittedValues['record_id']);
-        self::assertSame(42, $context->submittedValues['id_users']);
+        self::assertSame(self::RECORD_PUBLIC, $context->submittedValues['record_id']);
+        self::assertSame(self::USER_PUBLIC, $context->submittedValues['id_users']);
         self::assertSame('finished', $context->submittedValues['trigger_type']);
         self::assertSame('finished', $context->triggerType);
         self::assertSame(42, $context->userId);
@@ -47,9 +51,9 @@ final class ActionContextBuilderServiceTest extends TestCase
     public function testBuildPassesRecordRefThrough(): void
     {
         $dataRow = $this->createStub(DataRow::class);
-        $dataRow->method('getId')->willReturn(9);
+        $dataRow->method('getPublicId')->willReturn(self::RECORD_PUBLIC);
 
-        $context = (new ActionContextBuilderService())->build(
+        $context = $this->builder()->build(
             $this->createStub(DataTable::class),
             $dataRow,
             [],
@@ -65,9 +69,9 @@ final class ActionContextBuilderServiceTest extends TestCase
     public function testBuildKeepsNullUserIdInNormalizedValues(): void
     {
         $dataRow = $this->createStub(DataRow::class);
-        $dataRow->method('getId')->willReturn(5);
+        $dataRow->method('getPublicId')->willReturn(self::RECORD_PUBLIC);
 
-        $context = (new ActionContextBuilderService())->build(
+        $context = $this->builder()->build(
             $this->createStub(DataTable::class),
             $dataRow,
             [],
@@ -78,6 +82,14 @@ final class ActionContextBuilderServiceTest extends TestCase
 
         self::assertArrayHasKey('id_users', $context->submittedValues);
         self::assertNull($context->submittedValues['id_users']);
-        self::assertSame(5, $context->submittedValues['record_id']);
+        self::assertSame(self::RECORD_PUBLIC, $context->submittedValues['record_id']);
+    }
+
+    private function builder(): ActionContextBuilderService
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('findPublicIdById')->willReturn(self::USER_PUBLIC);
+
+        return new ActionContextBuilderService($users);
     }
 }

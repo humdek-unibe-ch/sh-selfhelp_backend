@@ -64,6 +64,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->db = $this->em->getConnection();
     }

@@ -266,4 +266,73 @@ abstract class QaWebTestCase extends WebTestCase
     {
         $this->assertEnvelopeError($e, Response::HTTP_NOT_FOUND);
     }
+
+    /**
+     * A public id of a person or a record, as a participant or visitor now sees it.
+     */
+    protected function publicRecordId(mixed $value, string $message = 'The answer names the record by its public id'): string
+    {
+        self::assertIsString($value, $message);
+        self::assertTrue(\App\Service\Core\PublicId::isValid($value), $message);
+
+        return $value;
+    }
+
+    /**
+     * The stored integer of a record named by its public id.
+     */
+    protected function internalRecordId(string $publicId): int
+    {
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $id = $em->getConnection()->fetchOne('SELECT id FROM data_rows WHERE public_id = ?', [$publicId]);
+        self::assertTrue(is_numeric($id), 'The public id names a stored record');
+
+        return (int) $id;
+    }
+
+    /**
+     * The public id of a stored record.
+     */
+    protected function publicIdOfRecord(int $id): string
+    {
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $publicId = $em->getConnection()->fetchOne('SELECT public_id FROM data_rows WHERE id = ?', [$id]);
+        self::assertIsString($publicId);
+        self::assertTrue(\App\Service\Core\PublicId::isValid($publicId), 'The stored record has a public id');
+
+        return $publicId;
+    }
+
+    /**
+     * A public id, whether the test holds the integer or already the public id.
+     */
+    protected function recordToken(int|string $id): string
+    {
+        if (is_string($id) && \App\Service\Core\PublicId::isValid($id)) {
+            return $id;
+        }
+        if (is_string($id) && !is_numeric($id)) {
+            return $id;
+        }
+
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $publicId = $em->getConnection()->fetchOne('SELECT public_id FROM data_rows WHERE id = ?', [(int) $id]);
+        if (is_string($publicId) && \App\Service\Core\PublicId::isValid($publicId)) {
+            return $publicId;
+        }
+
+        // An unknown integer stays an integer so a public route can answer 404.
+        return (string) (int) $id;
+    }
+
+    /**
+     * The public id of a user.
+     */
+    protected function publicIdOfUser(\App\Entity\User $user): string
+    {
+        return $user->getPublicId();
+    }
 }

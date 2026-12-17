@@ -62,6 +62,7 @@ final class DataTableEditorGrantTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->grants = new RoleDataAccessFactory(
             $this->em,
@@ -116,8 +117,7 @@ final class DataTableEditorGrantTest extends QaWebTestCase
             'section_id' => $sectionId,
             'form_data' => ['qa_field' => 'f15 value'],
         ]));
-        $recordId = self::asInt($submit['record_id'] ?? null);
-        self::assertGreaterThan(0, $recordId);
+        $this->publicRecordId($submit['record_id'] ?? null);
 
         $tableId = self::coerceInt($this->em->getConnection()->fetchOne(
             'SELECT id FROM data_tables WHERE name = :name',

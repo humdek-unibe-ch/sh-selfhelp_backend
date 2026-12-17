@@ -15,6 +15,7 @@ use App\Repository\LookupCodeSql;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormList\FormListPortability;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Text\TextStore;
 use App\Tests\Support\ExampleBundleTestPaths;
 use App\Tests\Support\InteractsWithFormLists;
@@ -784,7 +785,11 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
     private function cardTexts(mixed $node): array
     {
         $texts = array_map(
-            static fn (string $text): string => (string) preg_replace(['#(/qa3[ab])+#', '#/\d+$#', '#^faq-\d+$#'], ['', '/N', 'faq-N'], $text),
+            static fn (string $text): string => (string) preg_replace(
+                ['#(/qa3[ab])+#', '#/\d+$#', '#/' . PublicId::PATTERN . '$#', '#^faq-\d+$#', '#^faq-' . PublicId::PATTERN . '$#'],
+                ['', '/N', '/N', 'faq-N', 'faq-N'],
+                $text,
+            ),
             $this->collectTexts($node),
         );
         sort($texts);

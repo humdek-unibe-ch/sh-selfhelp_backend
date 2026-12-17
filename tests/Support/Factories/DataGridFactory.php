@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Factories;
 
+use App\Service\Core\PublicId;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
@@ -75,15 +76,16 @@ final class DataGridFactory
     {
         $triggerId = $trigger === '' ? null : $this->lookupId('actionTriggerTypes', $trigger);
         $this->db->executeStatement(
-            'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types, deleted_at)'
-            . ' VALUES (:t, COALESCE(:ts, UTC_TIMESTAMP()), :u, :a, IF(:d = 1, UTC_TIMESTAMP(), NULL))',
-            ['t' => $tableId, 'ts' => $timestamp, 'u' => $userId, 'a' => $triggerId, 'd' => $trigger === 'deleted' ? 1 : 0],
+            'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types, deleted_at, public_id)'
+            . ' VALUES (:t, COALESCE(:ts, UTC_TIMESTAMP()), :u, :a, IF(:d = 1, UTC_TIMESTAMP(), NULL), :p)',
+            ['t' => $tableId, 'ts' => $timestamp, 'u' => $userId, 'a' => $triggerId, 'd' => $trigger === 'deleted' ? 1 : 0, 'p' => PublicId::generate()],
             [
                 't' => ParameterType::INTEGER,
                 'ts' => $timestamp === null ? ParameterType::NULL : ParameterType::STRING,
                 'u' => $userId === null ? ParameterType::NULL : ParameterType::INTEGER,
                 'a' => $triggerId === null ? ParameterType::NULL : ParameterType::INTEGER,
                 'd' => ParameterType::INTEGER,
+                'p' => ParameterType::STRING,
             ]
         );
         $rowId = (int) $this->db->lastInsertId();

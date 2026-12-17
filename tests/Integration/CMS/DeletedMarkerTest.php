@@ -222,13 +222,13 @@ final class DeletedMarkerTest extends QaKernelTestCase
         $this->saveBySystem(['qa_track' => json_encode(['key' => $key], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)], $recordId);
         $this->em->clear();
 
-        self::assertNotNull($files->findRecordFiles($recordId, 'qa_track'));
+        self::assertNotNull($files->findRecordFilesById($recordId, 'qa_track'));
         self::assertNotNull($files->cellValue($recordId, 'qa_track'));
         self::assertCount(1, $files->findTableFiles(self::TABLE, [$recordId]));
 
         $this->data->deleteData($tableId, $recordId, false);
 
-        self::assertNull($files->findRecordFiles($recordId, 'qa_track'), 'A deleted record delivers no file.');
+        self::assertNull($files->findRecordFilesById($recordId, 'qa_track'), 'A deleted record delivers no file.');
         self::assertNull($files->cellValue($recordId, 'qa_track'));
         self::assertSame([], $files->findTableFiles(self::TABLE, [$recordId]), 'The zip of the table leaves it out.');
         self::assertGreaterThan(0, $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM data_cells WHERE id_data_rows = :id', ['id' => $recordId])), 'The cells stay for the history and the restore.');

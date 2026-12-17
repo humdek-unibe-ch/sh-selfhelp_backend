@@ -55,7 +55,7 @@ final class AnalysisScopeTest extends QaWebTestCase
         $tables = new DataTableFactory($this->em, $this->service(DataService::class));
         $this->ownerId = $this->coerceInt($this->db->fetchOne('SELECT id FROM users WHERE email = :email', ['email' => QaBaselineFixture::QA_USER_EMAIL]));
 
-        $tester = (new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class)))
+        $tester = (new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class)))
             ->createUser('qa.analysis.tester@example.test', 'QA test participant');
         $tester->setIsTest(true);
         $this->em->flush();

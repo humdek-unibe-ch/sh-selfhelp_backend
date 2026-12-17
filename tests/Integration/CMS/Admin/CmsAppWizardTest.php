@@ -356,7 +356,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ],
                 $admin,
             ));
-            $draftId = self::coerceInt($created['record_id'] ?? null);
+            $draftId = $this->internalRecordId($this->publicRecordId($created['record_id'] ?? null));
 
             $after = $this->assertEnvelopeSuccess($this->listState($viewId, $byRole['public_list'], $admin));
             self::assertSame(0, $stateTotal($after), 'Empty/draft status is not published.');
@@ -421,7 +421,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ],
                 $admin,
             ));
-            $publishedId = self::coerceInt($second['record_id'] ?? null);
+            $publishedId = $this->publicRecordId($second['record_id'] ?? null);
             $publicLive = $this->assertEnvelopeSuccess($this->listState($viewId, $byRole['public_list'], $admin));
             self::assertSame([$publishedId], $this->recordIds($publicLive), 'Public list must show only the published record.');
 
@@ -506,13 +506,13 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ['HTTP_Authorization' => 'Bearer ' . $admin],
             );
             $created = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-            $recordId = self::coerceInt($created['record_id'] ?? null);
+            $recordId = $this->publicRecordId($created['record_id'] ?? null);
             $version = self::coerceInt($created['version'] ?? null);
             $allCells = $this->service(EntityManagerInterface::class)->getConnection()->fetchAllAssociative(
                 'SELECT col.field_key, c.value FROM data_cells c
                  JOIN data_cols col ON col.id = c.id_data_cols
                  WHERE c.id_data_rows = :id',
-                ['id' => $recordId],
+                ['id' => $this->internalRecordId($recordId)],
             );
             $stored = '';
             foreach ($allCells as $cell) {
@@ -542,7 +542,7 @@ final class CmsAppWizardTest extends QaWebTestCase
 
             $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
-                sprintf('/cms-api/v1/lists/%d/records/%d/actions/publish', $listId, $recordId),
+                sprintf('/cms-api/v1/lists/%d/records/%s/actions/publish', $listId, $recordId),
                 ['page_id' => $byRole['cms_list'], 'expected_version' => $version],
                 $admin,
             ));
@@ -634,7 +634,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ['HTTP_Authorization' => 'Bearer ' . $admin],
             );
             $created = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-            $recordId = self::coerceInt($created['record_id'] ?? null);
+            $recordId = $this->publicRecordId($created['record_id'] ?? null);
             $version = self::coerceInt($created['version'] ?? null);
 
             $guestView = $this->assertEnvelopeSuccess($this->listState($viewId, $byRole['public_list'], null));
@@ -649,14 +649,14 @@ final class CmsAppWizardTest extends QaWebTestCase
 
             $this->client->request(
                 'GET',
-                sprintf('/cms-api/v1/lists/%d/records/%d/files/%s', $detailSectionId, $recordId, $portraitKey),
+                sprintf('/cms-api/v1/lists/%d/records/%s/files/%s', $detailSectionId, $recordId, $portraitKey),
                 ['page_id' => (string) $byRole['public_detail'], 'index' => '0', 'route' => ['record_id' => (string) $recordId]],
             );
             self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
 
             $published = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
-                sprintf('/cms-api/v1/lists/%d/records/%d/actions/publish', $listId, $recordId),
+                sprintf('/cms-api/v1/lists/%d/records/%s/actions/publish', $listId, $recordId),
                 ['page_id' => $byRole['cms_list'], 'expected_version' => $version],
                 $admin,
             ));
@@ -675,14 +675,14 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertStringContainsString('Draft hero', $encodedDetail, 'Published detail must show the title.');
             // json_encode escapes slashes as \/ — match either form.
             self::assertMatchesRegularExpression(
-                '#\\\\?/lists\\\\?/\\d+\\\\?/records\\\\?/\\d+\\\\?/files#',
+                '#\\\\?/lists\\\\?/\\d+\\\\?/records\\\\?/' . \App\Service\Core\PublicId::PATTERN . '\\\\?/files#',
                 $encodedDetail,
                 'Published detail must carry a section-scoped image URL: ' . $encodedDetail,
             );
 
             $this->client->request(
                 'GET',
-                sprintf('/cms-api/v1/lists/%d/records/%d/files/%s', $detailSectionId, $recordId, $portraitKey),
+                sprintf('/cms-api/v1/lists/%d/records/%s/files/%s', $detailSectionId, $recordId, $portraitKey),
                 ['page_id' => (string) $byRole['public_detail'], 'index' => '0', 'route' => ['record_id' => (string) $recordId]],
             );
             self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
@@ -690,7 +690,7 @@ final class CmsAppWizardTest extends QaWebTestCase
 
             $unpublished = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
-                sprintf('/cms-api/v1/lists/%d/records/%d/actions/unpublish', $listId, $recordId),
+                sprintf('/cms-api/v1/lists/%d/records/%s/actions/unpublish', $listId, $recordId),
                 ['page_id' => $byRole['cms_list'], 'expected_version' => $version],
                 $admin,
             ));
@@ -705,7 +705,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertStringNotContainsString('Draft hero', self::jsonEncodeMessage($detailGone));
             $this->client->request(
                 'GET',
-                sprintf('/cms-api/v1/lists/%d/records/%d/files/%s', $detailSectionId, $recordId, $portraitKey),
+                sprintf('/cms-api/v1/lists/%d/records/%s/files/%s', $detailSectionId, $recordId, $portraitKey),
                 ['page_id' => (string) $byRole['public_detail'], 'index' => '0', 'route' => ['record_id' => (string) $recordId]],
             );
             self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
@@ -793,8 +793,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 'section_id' => $formId,
                 'form_data' => ['title' => 'qa Alice', 'notes' => 'first'],
             ], $admin));
-            $recordId = self::coerceInt($created['record_id'] ?? null);
-            self::assertGreaterThan(0, $recordId);
+            $recordId = $this->publicRecordId($created['record_id'] ?? null);
             self::assertSame(1, $created['version'] ?? null);
 
             // The CMS list and the public view show the same record.
@@ -881,7 +880,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 'section_id' => $formId,
                 'form_data' => ['title' => 'shared record'],
             ], $admin));
-            $recordId = self::coerceInt($created['record_id'] ?? null);
+            $recordId = $this->publicRecordId($created['record_id'] ?? null);
 
             [$secondAppId, $secondCreated, $secondByRole, $secondPageIds] = $this->createAppAndScaffold($admin, [
                 'base_name' => 'qa-reader-app',
@@ -1317,15 +1316,14 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ],
                 $admin,
             ));
-            $recordId = self::coerceInt($created['record_id'] ?? null);
-            self::assertGreaterThan(0, $recordId);
+            $recordId = $this->publicRecordId($created['record_id'] ?? null);
 
             $cells = $em->getConnection()->fetchAllAssociative(
                 'SELECT c.id_languages, c.value FROM data_cells c
                  JOIN data_cols col ON col.id = c.id_data_cols
                  WHERE c.id_data_rows = :id AND col.field_key LIKE :key
                  ORDER BY c.id_languages',
-                ['id' => $recordId, 'key' => 'section_%'],
+                ['id' => $this->internalRecordId($recordId), 'key' => 'section_%'],
             );
             self::assertCount(2, $cells, 'One cell per language in the same row.');
             self::assertSame(
@@ -1369,7 +1367,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ],
                 $admin,
             ));
-            $onlyDeId = self::coerceInt($onlyDe['record_id'] ?? null);
+            $onlyDeId = $this->publicRecordId($onlyDe['record_id'] ?? null);
             $enMissing = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
                 '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $onlyDeId) . '&language_id=2',
@@ -1393,11 +1391,11 @@ final class CmsAppWizardTest extends QaWebTestCase
                 ],
                 $admin,
             ));
-            $independentId = self::coerceInt($withIndependent['record_id'] ?? null);
+            $independentId = $this->publicRecordId($withIndependent['record_id'] ?? null);
             $em->getConnection()->executeStatement(
                 'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, value) '
                 . 'SELECT id_data_rows, id_data_cols, NULL, ? FROM data_cells WHERE id_data_rows = ? AND id_languages = 1',
-                ['AllLangTitle', $independentId],
+                ['AllLangTitle', $this->internalRecordId($independentId)],
             );
             $enIndependent = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
@@ -1582,13 +1580,13 @@ final class CmsAppWizardTest extends QaWebTestCase
 
     /**
      * @param array<string, mixed> $state
-     * @return list<int>
+     * @return list<string>
      */
     private function recordIds(array $state): array
     {
         $ids = [];
         foreach (self::asList($state['rows'] ?? null) as $row) {
-            $ids[] = self::coerceInt(self::asArray($row)['record_id'] ?? null);
+            $ids[] = $this->publicRecordId(self::asArray($row)['record_id'] ?? null);
         }
 
         return $ids;

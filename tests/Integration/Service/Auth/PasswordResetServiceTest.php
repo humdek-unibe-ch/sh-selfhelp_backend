@@ -81,13 +81,13 @@ final class PasswordResetServiceTest extends QaKernelTestCase
         $hasher = $this->service(UserPasswordHasherInterface::class);
 
         $user = $this->qaUser();
-        $user->setPasswordResetToken('valid-reset-token');
+        $user->setPasswordResetToken(hash('sha256', 'valid-reset-token'));
         $user->setPasswordResetExpiresAt(
             (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('+30 minutes')
         );
         $this->em->flush();
 
-        $ok = $service->resetPassword((int) $user->getId(), 'valid-reset-token', 'NewQaSecret123');
+        $ok = $service->resetPassword('valid-reset-token', 'NewQaSecret123');
 
         self::assertTrue($ok, 'A valid, non-expired token must reset the password.');
         $this->em->refresh($user);
@@ -104,17 +104,20 @@ final class PasswordResetServiceTest extends QaKernelTestCase
         $service = $this->service(PasswordResetService::class);
 
         $user = $this->qaUser();
-        $user->setPasswordResetToken('correct-token');
+        $user->setPasswordResetToken(hash('sha256', 'correct-token'));
         $user->setPasswordResetExpiresAt(
             (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('+30 minutes')
         );
         $this->em->flush();
 
-        $ok = $service->resetPassword((int) $user->getId(), 'wrong-token', 'WhateverPass123');
-
-        self::assertFalse($ok, 'A wrong token must be rejected.');
+        try {
+            $service->resetPassword('wrong-token', 'WhateverPass123');
+            self::fail('A wrong token must be rejected.');
+        } catch (\App\Exception\ServiceException $e) {
+            self::assertSame('reset_token_invalid', $e->getMessage());
+        }
         $this->em->refresh($user);
-        self::assertSame('correct-token', $user->getPasswordResetToken(), 'A rejected reset must leave the token intact.');
+        self::assertSame(hash('sha256', 'correct-token'), $user->getPasswordResetToken(), 'A rejected reset must leave the token intact.');
     }
 
     public function testResetPasswordWithExpiredTokenIsRejected(): void
@@ -122,15 +125,18 @@ final class PasswordResetServiceTest extends QaKernelTestCase
         $service = $this->service(PasswordResetService::class);
 
         $user = $this->qaUser();
-        $user->setPasswordResetToken('expired-token');
+        $user->setPasswordResetToken(hash('sha256', 'expired-token'));
         $user->setPasswordResetExpiresAt(
             (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('-1 minute')
         );
         $this->em->flush();
 
-        $ok = $service->resetPassword((int) $user->getId(), 'expired-token', 'WhateverPass123');
-
-        self::assertFalse($ok, 'An expired token must be rejected even when the value matches.');
+        try {
+            $service->resetPassword('expired-token', 'WhateverPass123');
+            self::fail('An expired token must be rejected even when the value matches.');
+        } catch (\App\Exception\ServiceException $e) {
+            self::assertSame('reset_token_invalid', $e->getMessage());
+        }
     }
 
     public function testRequestResetForInvitedUserResendsValidationInsteadOfIssuingResetLink(): void

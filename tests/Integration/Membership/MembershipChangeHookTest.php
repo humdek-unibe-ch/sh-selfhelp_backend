@@ -58,7 +58,7 @@ final class MembershipChangeHookTest extends QaWebTestCase
         $this->groupA = $groups->createGroup('qa_mem_hook_a');
         $this->groupB = $groups->createGroup('qa_mem_hook_b');
         $this->role = (new RoleFactory($this->em))->createRole('qa_mem_hook_role');
-        $this->target = (new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class)))
+        $this->target = (new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class)))
             ->createUser('qa.mem.hook@example.test', 'QA hook user');
     }
 
@@ -214,7 +214,7 @@ final class MembershipChangeHookTest extends QaWebTestCase
     /** Put the state a path needs before the hook starts recording. */
     private function prepare(string $path): void
     {
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         match ($path) {
             'groups-remove', 'bulk-remove' => $users->addToGroup($this->target, $this->groupA),
             'roles-remove' => $this->target->addRole($this->role),

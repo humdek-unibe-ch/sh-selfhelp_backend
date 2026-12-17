@@ -67,7 +67,7 @@ final class PluginUserScopeTest extends QaKernelTestCase
         $this->scope = $this->service(PluginUserScopeInterface::class);
         $this->userGuard = $this->service(AdminUserGuard::class);
 
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $groups = new GroupFactory($this->em);
         $access = new RoleDataAccessFactory(
             $this->em,

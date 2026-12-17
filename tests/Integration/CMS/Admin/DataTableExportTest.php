@@ -134,7 +134,7 @@ final class DataTableExportTest extends QaKernelTestCase
     {
         $roles = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $group = (new GroupFactory($this->em))->createGroup('qa_exp_group');
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $member = $users->createUser('qa.exp.member@tpfwb.test', 'Member', [$group]);
         $viewer = $users->createUser('qa.exp.viewer@tpfwb.test', 'Viewer');
         $role = $roles->createRole('qa_exp_group_reader');

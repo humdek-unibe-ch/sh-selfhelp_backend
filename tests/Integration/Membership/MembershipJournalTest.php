@@ -58,7 +58,7 @@ final class MembershipJournalTest extends QaWebTestCase
         $groups = new GroupFactory($this->em);
         $this->groupA = $groups->createGroup('qa_mem_journal_a');
         $this->groupB = $groups->createGroup('qa_mem_journal_b');
-        $this->member = (new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class)))
+        $this->member = (new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class)))
             ->createUser('qa.mem.journal@example.test', 'QA journal member');
     }
 

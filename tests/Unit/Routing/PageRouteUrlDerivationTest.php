@@ -11,6 +11,7 @@ namespace App\Tests\Unit\Routing;
 
 use App\Exception\ServiceException;
 use App\Service\CMS\Admin\PageRouteService;
+use App\Service\Core\PublicId;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -89,13 +90,12 @@ final class PageRouteUrlDerivationTest extends TestCase
 
     public function testSymfonyStyleIdParamGetsNumericRequirementByConvention(): void
     {
-        // Already-Symfony URL (e.g. wizard / hand-edited): a `*_id` param is
-        // numeric by convention so it does not shadow a sibling static route.
+        // A page route named `record_id` holds the record's public id (D313).
         $route = PageRouteService::buildCanonicalRouteFromUrl('/team/{record_id}');
 
         self::assertNotNull($route);
         self::assertSame('/team/{record_id}', $route['path_pattern']);
-        self::assertSame(['record_id' => '\\d+'], $route['requirements']);
+        self::assertSame(['record_id' => PublicId::PATTERN], $route['requirements']);
     }
 
     public function testNonIdSymfonyParamKeepsDefaultMatcher(): void

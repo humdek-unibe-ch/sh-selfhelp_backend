@@ -52,19 +52,20 @@ final class FormListUrlStateParserTest extends TestCase
 
     public function testEverythingAVisitorCanChooseRoundTripsThroughTheUrl(): void
     {
-        $query = 'tasks.page=3&tasks.q=write+report&tasks.sort=title%3Aasc%2Centry_date%3Adesc&tasks.f.state=open&tasks.record=17&tasks.mode=edit';
+        $record = '11111111-1111-4111-8111-111111111111';
+        $query = 'tasks.page=3&tasks.q=write+report&tasks.sort=title%3Aasc%2Centry_date%3Adesc&tasks.f.state=open&tasks.record=' . $record . '&tasks.mode=edit';
         $state = $this->parser->parse($query, $this->config());
 
         self::assertSame(3, $state->page);
         self::assertSame('write report', $state->search);
         self::assertEquals([new DataSort('title', DataSort::ASC), new DataSort('entry_date', DataSort::DESC)], $state->sorts);
         self::assertSame(['state' => 'open'], $state->filters);
-        self::assertSame(17, $state->recordId);
+        self::assertSame($record, $state->recordId);
         self::assertSame(FormListUrlState::MODE_EDIT, $state->mode);
 
         $written = $state->toQuery('tasks');
         self::assertSame(
-            ['tasks.page' => '3', 'tasks.q' => 'write report', 'tasks.sort' => 'title:asc,entry_date:desc', 'tasks.f.state' => 'open', 'tasks.record' => '17', 'tasks.mode' => 'edit'],
+            ['tasks.page' => '3', 'tasks.q' => 'write report', 'tasks.sort' => 'title:asc,entry_date:desc', 'tasks.f.state' => 'open', 'tasks.record' => $record, 'tasks.mode' => 'edit'],
             $written,
         );
         $again = $this->parser->parse(http_build_query($written, '', '&', PHP_QUERY_RFC3986), $this->config());
@@ -85,7 +86,7 @@ final class FormListUrlStateParserTest extends TestCase
 
     public function testARecordWithoutAModeIsViewed(): void
     {
-        self::assertSame(FormListUrlState::MODE_VIEW, $this->parser->parse('tasks.record=8', $this->config())->mode);
+        self::assertSame(FormListUrlState::MODE_VIEW, $this->parser->parse('tasks.record=11111111-1111-4111-8111-111111111111', $this->config())->mode);
     }
 
     public function testAnEmptyFilterValueMeansNoFilterAndABlankSearchMeansNoSearch(): void
@@ -126,8 +127,8 @@ final class FormListUrlStateParserTest extends TestCase
         yield 'sort twice on a column' => ['tasks.sort=title:asc,title:desc', 'invalid_list_parameter', 400];
         yield 'too many sort keys' => ['tasks.sort=title:asc,entry_date:desc,title:desc,x:asc', 'invalid_list_parameter', 400];
         yield 'record not a number' => ['tasks.record=abc', 'invalid_list_parameter', 400];
-        yield 'unknown mode' => ['tasks.record=1&tasks.mode=delete', 'invalid_list_parameter', 400];
-        yield 'create with a record' => ['tasks.record=1&tasks.mode=create', 'invalid_list_parameter', 400];
+        yield 'unknown mode' => ['tasks.record=11111111-1111-4111-8111-111111111111&tasks.mode=delete', 'invalid_list_parameter', 400];
+        yield 'create with a record' => ['tasks.record=11111111-1111-4111-8111-111111111111&tasks.mode=create', 'invalid_list_parameter', 400];
         yield 'edit without a record' => ['tasks.mode=edit', 'invalid_list_parameter', 400];
         yield 'view without a record' => ['tasks.mode=view', 'invalid_list_parameter', 400];
         yield 'value over the length limit' => ['tasks.f.state=' . '', 'invalid_list_parameter', 400];
@@ -156,7 +157,7 @@ final class FormListUrlStateParserTest extends TestCase
     {
         $readOnly = $this->config(allowCreate: false, allowUpdate: false);
 
-        foreach (['tasks.mode=create', 'tasks.record=1&tasks.mode=edit'] as $query) {
+        foreach (['tasks.mode=create', 'tasks.record=11111111-1111-4111-8111-111111111111&tasks.mode=edit'] as $query) {
             try {
                 $this->parser->parse($query, $readOnly);
                 self::fail('The mode should be refused.');
@@ -166,21 +167,22 @@ final class FormListUrlStateParserTest extends TestCase
             }
         }
 
-        self::assertSame(FormListUrlState::MODE_VIEW, $this->parser->parse('tasks.record=1&tasks.mode=view', $readOnly)->mode, 'Looking is always allowed.');
+        self::assertSame(FormListUrlState::MODE_VIEW, $this->parser->parse('tasks.record=11111111-1111-4111-8111-111111111111&tasks.mode=view', $readOnly)->mode, 'Looking is always allowed.');
     }
 
     public function testHistoryModeOpensARecordOnTheHistoryTab(): void
     {
-        $state = $this->parser->parse('tasks.record=8&tasks.mode=history', $this->config(showHistory: true));
+        $record = '11111111-1111-4111-8111-111111111111';
+        $state = $this->parser->parse('tasks.record=' . $record . '&tasks.mode=history', $this->config(showHistory: true));
 
         self::assertSame(FormListUrlState::MODE_HISTORY, $state->mode);
-        self::assertSame(8, $state->recordId);
+        self::assertSame($record, $state->recordId);
     }
 
     public function testHistoryModeIsForbiddenWhenTheListDoesNotOfferHistory(): void
     {
         try {
-            $this->parser->parse('tasks.record=1&tasks.mode=history', $this->config(showHistory: false));
+            $this->parser->parse('tasks.record=11111111-1111-4111-8111-111111111111&tasks.mode=history', $this->config(showHistory: false));
             self::fail('History should be refused when show_history is off.');
         } catch (FormListStateException $e) {
             self::assertSame(403, $e->getCode());

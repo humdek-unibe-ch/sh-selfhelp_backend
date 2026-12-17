@@ -61,6 +61,7 @@ final class ResourceBindingGuardTest extends QaKernelTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         QaItemPluginFixture::install(

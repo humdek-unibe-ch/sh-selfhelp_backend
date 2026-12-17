@@ -39,6 +39,7 @@ final class CallerHoldingsServiceResetTest extends QaKernelTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $role = $roles->createRole('qa_holdings_reset_role');
         $user = $users->createUser('qa.holdings.reset@tpfwb.test', 'QA Holdings Reset', roles: [$role]);

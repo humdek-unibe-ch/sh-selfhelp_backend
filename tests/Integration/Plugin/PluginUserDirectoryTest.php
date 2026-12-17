@@ -41,7 +41,7 @@ final class PluginUserDirectoryTest extends QaKernelTestCase
         parent::setUp();
         $this->directory = $this->service(PluginUserDirectoryInterface::class);
 
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $roles = new RoleFactory($this->em);
         $readerRole = $roles->grantPermission($roles->createRole('qa_p34_user_reader'), 'admin.user.read');
 
