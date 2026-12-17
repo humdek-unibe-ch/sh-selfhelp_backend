@@ -67,6 +67,7 @@ final class RouteVariableVisibilityTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
     }
 
@@ -151,7 +152,7 @@ final class RouteVariableVisibilityTest extends QaWebTestCase
 
     private function attachParameterizedRoute(Page $page, string $pathPattern): void
     {
-        $route = new PageRoute();
+        $route = new PageRoute(new \DateTimeImmutable('now'));
         $route->setPage($page);
         $route->setPathPattern($pathPattern);
         $route->setRequirements(['record_id' => '\\d+']);

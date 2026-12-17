@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Bundle;
 
+use App\Entity\Action;
 use App\Entity\Asset;
+use App\Entity\DataTable;
 use App\Entity\Language;
 use App\Entity\Lookup;
 use App\Entity\Role;
@@ -18,12 +20,16 @@ use App\Repository\LookupCodeSql;
 use App\Service\Action\ActionKeyService;
 use App\Service\CMS\Admin\ActionBundleReferences;
 use App\Service\CMS\Admin\ActionBundleService;
+use App\Service\ACL\ACLService;
+use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\CMS\Admin\BundleEnvelope;
+use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\GroupFactory;
+use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
 use App\Util\ActionConfig;
@@ -187,6 +193,45 @@ final class ActionBundleTest extends QaKernelTestCase
             self::assertStringContainsString('belongs to a form', $e->displayText());
             self::assertStringContainsString('qa_ab_of_a_form', $e->displayText(), 'The refusal names the action.');
         }
+    }
+
+    #[TestDox('An action whose trigger names a form table exports @form:<keyword>/<section name> and imports onto that table')]
+    public function testFormTableTravels(): void
+    {
+        $pages = new PageSectionFactory(
+            $this->em,
+            $this->service(ACLService::class),
+            $this->service(LookupService::class),
+            $this->service(CacheService::class),
+        );
+        $page = $pages->createPage('qa_form_page', true);
+        $section = $pages->createSection('qa_form');
+        $pages->linkSectionToPage($page, $section);
+        $table = $this->service(DataTableService::class)->createDataTableForFormSection($section);
+        self::assertInstanceOf(DataTable::class, $table);
+
+        $created = $this->asAdmin()->createAction([
+            'name' => 'qa_ab_form_travel',
+            'id_action_trigger_types' => $this->triggerTypeId(LookupService::ACTION_TRIGGER_TYPES_FINISHED),
+            'id_data_tables' => (int) $table->getId(),
+            'config' => $this->config([$this->block(self::BLOCK, [$this->keyedEmailJob(self::BLOCK, self::MAIL)])]),
+            'translations' => $this->translations(),
+        ]);
+        $id = self::coerceInt($created['id']);
+
+        $bundle = $this->export([$id]);
+        $entry = self::asArray(self::asList($bundle['actions'] ?? null)[0] ?? null);
+        self::assertSame('@form:qa_form_page/qa_form', $entry['table'] ?? null);
+
+        $this->asAdmin()->deleteAction($id);
+
+        $imported = $this->import($bundle);
+        $actions = self::asList($imported['actions'] ?? null);
+        self::assertNotSame([], $actions);
+        $newId = self::asInt(self::asArray($actions[0])['id'] ?? null);
+        $action = $this->em->find(Action::class, $newId);
+        self::assertInstanceOf(Action::class, $action);
+        self::assertSame((int) $table->getId(), (int) $action->getDataTable()?->getId());
     }
 
     #[TestDox('A mixed export selection checks the view grant on every action: one hidden action refuses the whole export')]
@@ -520,7 +565,7 @@ final class ActionBundleTest extends QaKernelTestCase
         self::assertInstanceOf(Lookup::class, $type);
 
         $uuid = $this->service(AssetStorageService::class)->generateUuid();
-        $asset = new Asset();
+        $asset = new Asset(new \DateTimeImmutable('now'));
         $asset->setUuid($uuid);
         $asset->setAssetType($type);
         $asset->setName($name);

@@ -10,65 +10,50 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\CMS\Admin;
 
 use App\Entity\DataTable;
+use App\Repository\DataTableRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminSectionService;
 use App\Service\CMS\Admin\DataQueryPreviewService;
-use App\Service\CMS\Common\DataTableFilterService;
+use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
-use App\Service\CMS\DataQuery\LegacyFilterTranslator;
 use App\Service\CMS\DataColumnAdminService;
+use App\Service\CMS\DataQuery\DataConfigQueryBuilder;
+use App\Service\CMS\DataQuery\DataConfigValidator;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
+use App\Exception\ServiceException;
+use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\InterpolationService;
+use App\Service\Core\UserClock;
 use App\Tests\Support\NarrowsJson;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
 final class DataQueryPreviewServiceTest extends TestCase
 {
     use NarrowsJson;
+
     public function testPreviewNormalizesFilterWithRouteParams(): void
     {
-        $user = $this->createMock(\App\Entity\User::class);
-        $user->method('getId')->willReturn(42);
-
-        $userContext = $this->createMock(UserContextService::class);
-        $userContext->method('getCurrentUser')->willReturn($user);
-
-        $dataTable = $this->createMock(DataTable::class);
-        $dataTable->method('getId')->willReturn(9);
-        $dataTable->method('getName')->willReturn('230');
-        $dataTable->method('getDisplayName')->willReturn('Team members');
-
-        $dataService = $this->createMock(DataService::class);
-        $dataService->method('getDataTableById')->with(9)->willReturn($dataTable);
-
-        $dataTableService = $this->createMock(DataTableService::class);
-        $dataTableService->method('canAccessDataTable')->willReturn(true);
-        $dataColumnAdminService = $this->createMock(DataColumnAdminService::class);
-        $dataColumnAdminService->method('getColumns')->willReturn([
-            ['id' => null, 'fieldKey' => 'record_id', 'displayName' => 'Record ID', 'locked' => true, 'standard' => true],
-        ]);
-
-        $routeService = $this->createMock(SectionAccessibleRouteService::class);
-
-        $service = new DataQueryPreviewService(
-            $this->createMock(AdminSectionService::class),
-            new DataTableFilterService(new InterpolationService()),
-            $dataTableService,
-            $dataColumnAdminService,
-            $dataService,
-            $userContext,
-            $routeService,
-            new LegacyFilterTranslator(),
-        );
+        $service = $this->previewService();
 
         $result = $service->preview([
-            'data_table' => 9,
-            'filter' => 'AND record_id = {{route.record_id}}',
+            'table' => 9,
+            'filter' => [
+                'mode' => 'and',
+                'children' => [
+                    ['column' => 'record_id', 'operator' => 'eq', 'value' => '{{route.record_id}}'],
+                ],
+            ],
+            'limit' => 10,
+            'sort' => [['column' => 'record_id', 'direction' => 'asc']],
+            'current_user' => false,
             'route_params' => ['record_id' => '7'],
         ]);
 
-        self::assertSame('AND record_id = 7', $result['prepared_filter']);
+        self::assertStringContainsString('7', self::coerceString($result['prepared_filter'] ?? null));
         self::assertSame([], $result['errors']);
         $storedProcedure = self::asArray($result['stored_procedure'] ?? null);
         self::assertStringContainsString('DataQueryEngine::run', self::coerceString($storedProcedure['call'] ?? null));
@@ -77,6 +62,68 @@ final class DataQueryPreviewServiceTest extends TestCase
 
     public function testPreviewReportsAFilterThatHasNoStructuredFormBecauseItReadsNothing(): void
     {
+        $service = $this->previewService();
+
+        try {
+            $service->preview([
+                'table' => 9,
+                'filter' => [
+                    'mode' => 'and',
+                    'children' => [
+                        ['column' => 'record_id', 'operator' => 'plus', 'value' => 7],
+                    ],
+                ],
+                'limit' => 10,
+                'sort' => [['column' => 'record_id', 'direction' => 'asc']],
+                'current_user' => false,
+            ]);
+            self::fail('A filter the group parser refuses must not produce a preview.');
+        } catch (ServiceException $e) {
+            self::assertSame('data_config_filter_invalid', $e->getMessage());
+            self::assertSame(400, $e->getCode());
+        }
+    }
+
+    public function testPreviewDelegatesRouteDiscoveryToAccessibleRouteService(): void
+    {
+        $adminSectionService = $this->createMock(AdminSectionService::class);
+        $adminSectionService->expects(self::once())
+            ->method('getSection')
+            ->willReturn([
+                'fields' => [
+                    [
+                        'name' => 'data_table',
+                        'value' => '9',
+                    ],
+                ],
+            ]);
+
+        $routeService = $this->createMock(SectionAccessibleRouteService::class);
+        $routeService->expects(self::once())
+            ->method('getRoutePlaceholdersForSection')
+            ->with(15, 42)
+            ->willReturn(['record_id']);
+        $routeService->expects(self::once())
+            ->method('getRouteRequirementsForSection')
+            ->with(15, 42)
+            ->willReturn(['record_id' => '\\d+']);
+        $routeService->expects(self::once())
+            ->method('hasAccessiblePagesForSection')
+            ->with(15, 42)
+            ->willReturn(true);
+
+        $service = $this->previewService($adminSectionService, $routeService);
+
+        $result = $service->preview(['section_id' => 15]);
+
+        self::assertSame(['record_id' => '1'], $result['route_params']);
+        self::assertSame(['record_id' => '\\d+'], $result['route_requirements']);
+    }
+
+    private function previewService(
+        ?AdminSectionService $adminSectionService = null,
+        ?SectionAccessibleRouteService $routeService = null,
+    ): DataQueryPreviewService {
         $user = $this->createStub(\App\Entity\User::class);
         $user->method('getId')->willReturn(42);
 
@@ -94,86 +141,34 @@ final class DataQueryPreviewServiceTest extends TestCase
         $dataTableService = $this->createStub(DataTableService::class);
         $dataTableService->method('canAccessDataTable')->willReturn(true);
         $dataColumnAdminService = $this->createStub(DataColumnAdminService::class);
-        $dataColumnAdminService->method('getColumns')->willReturn([]);
-
-        $service = new DataQueryPreviewService(
-            $this->createStub(AdminSectionService::class),
-            new DataTableFilterService(new InterpolationService()),
-            $dataTableService,
-            $dataColumnAdminService,
-            $dataService,
-            $userContext,
-            $this->createStub(SectionAccessibleRouteService::class),
-            new LegacyFilterTranslator(),
-        );
-
-        // The safety rules accept this comparison, but it is arithmetic: no structured form, so the real read returns nothing.
-        $result = $service->preview(['data_table' => 9, 'filter' => 'AND record_id + 1 = 7']);
-
-        $errors = self::asArray($result['errors'] ?? null);
-        self::assertNotSame([], $errors);
-        self::assertStringContainsString('returns no rows', self::coerceString(reset($errors)));
-    }
-
-    public function testPreviewDelegatesRouteDiscoveryToAccessibleRouteService(): void
-    {
-        $user = $this->createMock(\App\Entity\User::class);
-        $user->method('getId')->willReturn(42);
-
-        $userContext = $this->createMock(UserContextService::class);
-        $userContext->method('getCurrentUser')->willReturn($user);
-
-        $dataTable = $this->createMock(DataTable::class);
-        $dataTable->method('getId')->willReturn(9);
-        $dataTable->method('getName')->willReturn('230');
-        $dataTable->method('getDisplayName')->willReturn('Team members');
-
-        $dataService = $this->createMock(DataService::class);
-        $dataService->method('getDataTableById')->with(9)->willReturn($dataTable);
-
-        $dataTableService = $this->createMock(DataTableService::class);
-        $dataTableService->method('canAccessDataTable')->willReturn(true);
-        $dataColumnAdminService = $this->createMock(DataColumnAdminService::class);
-        $dataColumnAdminService->method('getColumns')->willReturn([]);
-
-        $adminSectionService = $this->createMock(AdminSectionService::class);
-        $adminSectionService->method('getSection')->willReturn([
-            'fields' => [
-                [
-                    'name' => 'data_table',
-                    'value' => '9',
-                ],
-                [
-                    'name' => 'filter',
-                    'value' => 'AND record_id = {{route.record_id}}',
-                ],
-            ],
+        $dataColumnAdminService->method('getColumns')->willReturn([
+            ['id' => null, 'fieldKey' => 'record_id', 'displayName' => 'Record ID', 'locked' => true, 'standard' => true],
         ]);
 
-        $routeService = $this->createMock(SectionAccessibleRouteService::class);
-        $routeService->expects(self::once())
-            ->method('getRoutePlaceholdersForSection')
-            ->with(15, 42)
-            ->willReturn(['record_id']);
-        $routeService->expects(self::once())
-            ->method('getRouteRequirementsForSection')
-            ->with(15, 42)
-            ->willReturn(['record_id' => '\\d+']);
+        $tables = $this->createStub(DataTableRepository::class);
+        $tables->method('find')->willReturn($dataTable);
+        $keys = $this->createStub(FormFieldKeyResolver::class);
+        $keys->method('getNameToFieldKey')->willReturn([]);
+        $cms = $this->createStub(CmsPreferenceService::class);
+        $cms->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $connection = $this->createStub(Connection::class);
+        $connection->method('fetchOne')->willReturn(false);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getConnection')->willReturn($connection);
+        $clock = new UserClock($entityManager, new MockClock('2026-01-01 00:00:00'));
 
-        $service = new DataQueryPreviewService(
-            $adminSectionService,
-            new DataTableFilterService(new InterpolationService()),
+        return new DataQueryPreviewService(
+            $adminSectionService ?? $this->createStub(AdminSectionService::class),
             $dataTableService,
             $dataColumnAdminService,
             $dataService,
             $userContext,
-            $routeService,
-            new LegacyFilterTranslator(),
+            $routeService ?? $this->createStub(SectionAccessibleRouteService::class),
+            new DataConfigValidator(),
+            new DataConfigQueryBuilder($tables, $keys, $cms),
+            new InterpolationService(),
+            $clock,
+            $cms,
         );
-
-        $result = $service->preview(['section_id' => 15]);
-
-        self::assertSame(['record_id' => '1'], $result['route_params']);
-        self::assertSame(['record_id' => '\\d+'], $result['route_requirements']);
     }
 }

@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Bundle\SecurityBundle\Security;
 use App\Service\JSON\JsonSchemaValidationService;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -38,6 +39,7 @@ class ApiResponseFormatter
         private readonly Security $security,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
         private readonly bool $validateResponseSchema = false,
         private readonly bool $debug = false,
         private readonly ?SystemTextResolver $systemTexts = null,
@@ -69,7 +71,7 @@ class ApiResponseFormatter
             'logged_in' => $isLoggedIn,
             'meta' => [
                 'version' => 'v1', // Consider making this configurable
-                'timestamp' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+                'timestamp' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
             ],
             'data' => $normalizedData,
             // validation field is not included in success responses
@@ -131,6 +133,10 @@ class ApiResponseFormatter
         $isLoggedIn = $this->security->getUser() !== null;
         $text = $messageKey !== null ? $this->resolveMessageText(new MessageText($messageKey, $messageParams)) : $message;
 
+        if (is_array($data) && isset($data['path']) && is_string($data['path']) && !array_key_exists('path', $meta)) {
+            $meta['path'] = $data['path'];
+        }
+
         $responseData = [
             'status' => $status,
             'message' => $text ?? Response::$statusTexts[$status] ?? 'Unknown status',
@@ -138,7 +144,7 @@ class ApiResponseFormatter
             'logged_in' => $isLoggedIn,
             'meta' => [
                 'version' => 'v1',
-                'timestamp' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+                'timestamp' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
             ] + $meta + ['message_key' => $messageKey],
             'data' => $this->resolveMessageTexts($data),
         ];

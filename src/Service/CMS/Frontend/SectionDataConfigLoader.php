@@ -7,10 +7,13 @@
 
 namespace App\Service\CMS\Frontend;
 
-use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionUtilityService;
+use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\DataQuery\TimeRange;
 use App\Service\Core\BaseService;
 use App\Service\Core\InterpolationService;
+use App\Service\Core\UserClock;
+use App\Service\Core\UserContextAwareService;
 use App\Service\Sync\ClockBoundaries;
 
 /**
@@ -23,8 +26,10 @@ class SectionDataConfigLoader extends BaseService
     public function __construct(
         private readonly SectionUtilityService $sectionUtilityService,
         private readonly InterpolationService $interpolationService,
-        private readonly DataTableFilterService $dataTableFilterService,
         private readonly ClockBoundaries $clockBoundaries,
+        private readonly UserClock $userClock,
+        private readonly UserContextAwareService $userContextAwareService,
+        private readonly CmsPreferenceService $cmsPreferences,
     ) {
     }
 
@@ -116,6 +121,7 @@ class SectionDataConfigLoader extends BaseService
                             $languageId,
                             $this->toConfigArray($availableData),
                         );
+                        $this->noteTimeRange($interpolatedConfig, $configData);
                         // Use the scope as key if available, otherwise use index
                         $key = isset($config['scope']) ? $this->asString($config['scope']) : $configIndex;
                         $retrievedData[$key] = $configData;
@@ -157,30 +163,27 @@ class SectionDataConfigLoader extends BaseService
             return $config;
         }
 
-        $this->clockBoundaries->noteTexts($config);
+        $viewer = $this->userContextAwareService->getCurrentUser();
+        $userId = $viewer?->getId();
+        $this->clockBoundaries->noteTexts(
+            $config,
+            $this->userClock->now($userId)->getTimestamp(),
+            $this->userClock->offsetSeconds($userId),
+        );
 
         $interpolatedConfig = $config;
 
         // Interpolate string fields that might contain variables
-        $fieldsToInterpolate = ['filter', 'table', 'retrieve'];
+        $fieldsToInterpolate = ['table', 'retrieve'];
 
         foreach ($fieldsToInterpolate as $field) {
             if (isset($interpolatedConfig[$field]) && is_string($interpolatedConfig[$field])) {
-                if ($field === 'filter') {
-                    $prepared = $this->dataTableFilterService->prepareFilter(
-                        $interpolatedConfig[$field],
-                        $availableData,
-                        PageRouteScope::requirementsFrom($availableData['route_requirements'] ?? null),
-                    );
-                    if ($strict && trim($interpolatedConfig[$field]) !== '' && $prepared === '') {
-                        // Record ids start at 1: this fragment is valid and finds no record.
-                        $prepared = 'AND record_id = 0';
-                    }
-                    $interpolatedConfig[$field] = $prepared;
-                } else {
-                    $interpolatedConfig[$field] = $this->interpolationService->interpolate($interpolatedConfig[$field], $availableData);
-                }
+                $interpolatedConfig[$field] = $this->interpolationService->interpolate($interpolatedConfig[$field], $availableData);
             }
+        }
+
+        if (array_key_exists('filter', $interpolatedConfig)) {
+            $interpolatedConfig['filter'] = $this->interpolateFilter($interpolatedConfig['filter'], $availableData, $strict);
         }
 
         // Interpolate fields array if it exists
@@ -210,5 +213,97 @@ class SectionDataConfigLoader extends BaseService
         }
 
         return $interpolatedConfig;
+    }
+
+    /**
+     * @param array<array-key, mixed> $availableData
+     */
+    private function interpolateFilter(mixed $filter, array $availableData, bool $strict): mixed
+    {
+        if (is_string($filter)) {
+            $replaced = $this->interpolationService->interpolate($filter, $availableData);
+            if ($strict && str_contains($replaced, '{{')) {
+                return [
+                    'mode' => 'and',
+                    'children' => [
+                        ['column' => 'record_id', 'operator' => 'eq', 'value' => 0],
+                    ],
+                ];
+            }
+
+            return $replaced;
+        }
+        if (!is_array($filter)) {
+            return $filter;
+        }
+        $out = [];
+        foreach ($filter as $key => $value) {
+            $out[$key] = $this->interpolateFilter($value, $availableData, $strict);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param array<array-key, mixed> $configData
+     */
+    private function noteTimeRange(array $config, array $configData): void
+    {
+        $range = $config['time_range'] ?? null;
+        if (!is_string($range) || $range === '') {
+            return;
+        }
+        $viewer = $this->userContextAwareService->getCurrentUser();
+        $viewerId = $viewer?->getId();
+        $timezone = $this->cmsPreferences->getDefaultTimezoneCode();
+        $seconds = TimeRange::seconds($range);
+        $offset = $this->userClock->offsetSeconds($viewerId);
+        foreach ($this->rowsOfRetrieved($configData) as $row) {
+            $entryDate = $row['entry_date'] ?? null;
+            if (!is_string($entryDate) || $entryDate === '') {
+                continue;
+            }
+            $dt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $entryDate, new \DateTimeZone($timezone));
+            if ($dt === false) {
+                continue;
+            }
+            $this->clockBoundaries->note($dt->getTimestamp() + $seconds - $offset);
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $configData
+     * @return list<array<string, mixed>>
+     */
+    private function rowsOfRetrieved(array $configData): array
+    {
+        if ($configData === []) {
+            return [];
+        }
+        if (isset($configData[0]) && is_array($configData[0])) {
+            $rows = [];
+            foreach ($configData as $row) {
+                if (is_array($row)) {
+                    $keyed = [];
+                    foreach ($row as $key => $value) {
+                        $keyed[(string) $key] = $value;
+                    }
+                    $rows[] = $keyed;
+                }
+            }
+
+            return $rows;
+        }
+        if (isset($configData['entry_date'])) {
+            $keyed = [];
+            foreach ($configData as $key => $value) {
+                $keyed[(string) $key] = $value;
+            }
+
+            return [$keyed];
+        }
+
+        return [];
     }
 }
