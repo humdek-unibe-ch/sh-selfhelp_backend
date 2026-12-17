@@ -19,6 +19,7 @@ use App\Plugin\Event\Lifecycle\PluginPurgedEvent;
 use App\Plugin\Event\Lifecycle\PluginUninstalledEvent;
 use App\Plugin\Event\Lifecycle\PluginUpdatedEvent;
 use App\Service\Mercure\MercureTopicResolver;
+use App\Service\Sync\RealtimeEventNames;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Mercure\HubInterface;
@@ -31,10 +32,10 @@ use Symfony\Component\Mercure\Update;
  * One topic carries every event that should invalidate the admin
  * plugin manager UI's React Query caches:
  *
- *   - `plugin-installed` / `plugin-enabled` / `plugin-disabled` /
- *     `plugin-updated` / `plugin-uninstalled` / `plugin-purged`
- *     — from {@see PluginLifecycleEvent} subclasses, dispatched by
- *     the lifecycle orchestrators after a successful state transition.
+ *   - `plugin-state` with `change` `installed`, `enabled`, `disabled`,
+ *     `updated`, `uninstalled` or `purged` — from
+ *     {@see PluginLifecycleEvent} subclasses, dispatched by the
+ *     lifecycle orchestrators after a successful state transition.
  *   - `plugin-operation-progress` — from
  *     {@see PluginOperationProgressEvent}, dispatched by
  *     {@see \App\Plugin\Lifecycle\PluginOperationRecorder} on every
@@ -60,44 +61,44 @@ final class PluginStateMercurePublisher
     #[AsEventListener(event: PluginInstalledEvent::class)]
     public function onInstalled(PluginInstalledEvent $event): void
     {
-        $this->publishLifecycle($event, 'plugin-installed');
+        $this->publishLifecycle($event, 'installed');
     }
 
     #[AsEventListener(event: PluginEnabledEvent::class)]
     public function onEnabled(PluginEnabledEvent $event): void
     {
-        $this->publishLifecycle($event, 'plugin-enabled');
+        $this->publishLifecycle($event, 'enabled');
     }
 
     #[AsEventListener(event: PluginDisabledEvent::class)]
     public function onDisabled(PluginDisabledEvent $event): void
     {
-        $this->publishLifecycle($event, 'plugin-disabled');
+        $this->publishLifecycle($event, 'disabled');
     }
 
     #[AsEventListener(event: PluginUpdatedEvent::class)]
     public function onUpdated(PluginUpdatedEvent $event): void
     {
-        $this->publishLifecycle($event, 'plugin-updated');
+        $this->publishLifecycle($event, 'updated');
     }
 
     #[AsEventListener(event: PluginUninstalledEvent::class)]
     public function onUninstalled(PluginUninstalledEvent $event): void
     {
-        $this->publishLifecycle($event, 'plugin-uninstalled');
+        $this->publishLifecycle($event, 'uninstalled');
     }
 
     #[AsEventListener(event: PluginPurgedEvent::class)]
     public function onPurged(PluginPurgedEvent $event): void
     {
-        $this->publishLifecycle($event, 'plugin-purged');
+        $this->publishLifecycle($event, 'purged');
     }
 
     #[AsEventListener(event: PluginOperationProgressEvent::class)]
     public function onProgress(PluginOperationProgressEvent $event): void
     {
         $op = $event->operation;
-        $this->publish('plugin-operation-progress', [
+        $this->publish(RealtimeEventNames::PLUGIN_OPERATION_PROGRESS, [
             'operationId' => $op->getId(),
             'pluginId' => $op->getPluginId(),
             'type' => $op->getType(),
@@ -107,13 +108,14 @@ final class PluginStateMercurePublisher
         ]);
     }
 
-    private function publishLifecycle(PluginLifecycleEvent $event, string $eventName): void
+    private function publishLifecycle(PluginLifecycleEvent $event, string $change): void
     {
-        $this->publish($eventName, [
+        $this->publish(RealtimeEventNames::PLUGIN_STATE, [
             'pluginId' => $event->plugin->getPluginId(),
             'version' => $event->plugin->getVersion(),
             'enabled' => $event->plugin->isEnabled(),
             'operationId' => $event->operation?->getId(),
+            'change' => $change,
         ]);
     }
 

@@ -18,6 +18,7 @@ use App\Service\CMS\DataService;
 use App\Service\CMS\Effective\PageContentRefService;
 use App\Service\CMS\Effective\PublicSectionScope;
 use App\Service\Core\LookupService;
+use App\Service\Push\PushOpenService;
 use App\Service\Revision\ActorKind;
 use App\Service\Revision\RevisionTraceResolver;
 use Doctrine\DBAL\Connection;
@@ -49,6 +50,7 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         private readonly Connection $connection,
         private readonly UserContextService $userContext,
         private readonly PageContentRefService $pageRefs,
+        private readonly PushOpenService $pushOpen,
     ) {
     }
 
@@ -64,6 +66,7 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         ?string $randomSeed = null,
         ?PublicSectionScope $section = null,
         array $columnLabels = [],
+        ?string $prompt = null,
     ): int {
         if ($ownerUserId < 1) {
             throw new \InvalidArgumentException('The owner of a record is a user (id 1 or more).');
@@ -80,6 +83,12 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
 
         // A malformed content reference is a programming error: it is refused here, before the audited check below.
         $context = $this->context($plugin, $contentRef, $expectedVersion, $randomSeed, $section);
+        if ($prompt !== null && $actorUserId === $ownerUserId) {
+            $promptRef = $this->pushOpen->promptRefFor($ownerUserId, $prompt);
+            if ($promptRef !== null) {
+                $context = $context->withPromptRef($promptRef);
+            }
+        }
 
         $forSomebodyElse = $actorUserId !== self::SYSTEM_ACTOR && $actorUserId !== $ownerUserId;
         if ($forSomebodyElse && !$this->scope->mayManage($actorUserId, $ownerUserId)) {

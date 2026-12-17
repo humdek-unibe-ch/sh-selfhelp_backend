@@ -8,20 +8,22 @@
 namespace App\Service\Core;
 
 use App\Entity\ScheduledJob;
+use App\Entity\ScheduledJobRecipient;
 use App\Entity\User;
-use App\Service\CMS\CmsPreferenceService;
+use App\Service\Push\DeviceService;
+use App\Service\Push\FirebaseAppService;
 
 /**
- * Sends a scheduled push-notification job to the device of its user through Firebase HTTP v1, unless the user disabled
- * notifications (issue #29). The dispatcher calls it for every job of type `notification`; the HTTP calls are
- * {@see FirebaseMessagingClient}'s work.
+ * Sends a scheduled push-notification job to every device of its recipients, with the Firebase key of each
+ * device's app (D315). One person per job; the job succeeds when at least one device answers `ok`.
  */
 class NotificationJobExecutor extends BaseService
 {
     public function __construct(
         private readonly TransactionService $transactionService,
-        private readonly CmsPreferenceService $cmsPreferences,
         private readonly FirebaseMessagingClient $firebase,
+        private readonly DeviceService $devices,
+        private readonly FirebaseAppService $firebaseApps,
     ) {
     }
 
@@ -41,95 +43,141 @@ class NotificationJobExecutor extends BaseService
     {
         $config = $job->getConfig() ?? [];
         $notificationConfig = isset($config['notification']) && is_array($config['notification']) ? $config['notification'] : [];
-        $user = $job->getUser();
+        $users = $this->notificationUsers($job);
 
-        // Issue #29: never push to a known user who disabled notifications.
-        // Push notifications have no `required_system` escape hatch.
-        if ($user instanceof User && !$user->receivesNotifications()) {
+        if ($users === []) {
             $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_SKIPPED,
+                LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_FAIL,
                 $transactionBy,
                 'scheduled_jobs',
                 $job->getId(),
                 false,
-                sprintf('Notification skipped: user %d disabled notifications', (int) $user->getId())
+                'Notification failed because the job has no recipient user'
             );
+
+            return ScheduledJobExecutionResult::failed('no_device', 'no_device');
+        }
+
+        $deliverable = [];
+        foreach ($users as $user) {
+            if (!$user->receivesNotifications()) {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_SKIPPED,
+                    $transactionBy,
+                    'scheduled_jobs',
+                    $job->getId(),
+                    false,
+                    sprintf('Notification skipped: user %d disabled notifications', (int) $user->getId())
+                );
+                continue;
+            }
+            $deliverable[] = $user;
+        }
+
+        if ($deliverable === []) {
             return ScheduledJobExecutionResult::skipped(
                 LookupService::SCHEDULED_JOBS_STATUS_SKIPPED_USER_DISABLED_NOTIFICATIONS,
                 'Recipient disabled notifications'
             );
         }
 
-        if (!$user || !$user->getDeviceToken()) {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_FAIL,
-                $transactionBy,
-                'scheduled_jobs',
-                $job->getId(),
-                false,
-                'Notification failed because the user does not have a device token'
-            );
-            return ScheduledJobExecutionResult::failed('User has no device token');
-        }
-
-        $firebaseConfig = $this->cmsPreferences->getFirebaseConfig();
-        if (!$firebaseConfig) {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_FAIL,
-                $transactionBy,
-                'scheduled_jobs',
-                $job->getId(),
-                false,
-                'Notification failed because Firebase config is not available'
-            );
-            return ScheduledJobExecutionResult::failed('Firebase config unavailable');
-        }
-
-        $serviceAccount = $this->firebase->decodeFirebaseServiceAccount($firebaseConfig);
-        if ($serviceAccount === null) {
-            return ScheduledJobExecutionResult::failed('Invalid Firebase service account');
-        }
-
-        $accessToken = $this->firebase->createFirebaseAccessToken($serviceAccount);
-        if ($accessToken === null) {
-            return ScheduledJobExecutionResult::failed('Failed to obtain Firebase access token');
-        }
-
-        $payload = [
-            'message' => [
-                'token' => $user->getDeviceToken(),
-                'notification' => [
-                    'title' => $this->asString($notificationConfig['subject'] ?? ''),
-                    'body' => $this->asString($notificationConfig['body'] ?? ''),
-                ],
-                'data' => [
-                    'url' => $this->asString($notificationConfig['url'] ?? ''),
-                ],
-            ],
+        $title = $this->asString($notificationConfig['subject'] ?? '');
+        $body = $this->asString($notificationConfig['body'] ?? '');
+        $url = $this->asString($notificationConfig['url'] ?? '');
+        $data = [
+            'url' => $url,
+            'job' => $job->getPublicId(),
         ];
 
-        $response = $this->firebase->postJson(
-            sprintf('https://fcm.googleapis.com/v1/projects/%s/messages:send', $this->asString($serviceAccount['project_id'] ?? '')),
-            $payload,
-            [
-                'Authorization: Bearer ' . $accessToken,
-                'Content-Type: application/json',
-            ]
-        );
+        $sent = 0;
+        $noKey = 0;
+        $unregistered = 0;
+        $error = 0;
+        $deviceCount = 0;
 
-        $result = $response['status'] >= 200 && $response['status'] < 300;
+        foreach ($deliverable as $user) {
+            foreach ($this->devices->devicesOf((int) $user->getId()) as $device) {
+                ++$deviceCount;
+                $credentials = $this->firebaseApps->credentialsFor($device->getAppId());
+                if ($credentials === null) {
+                    ++$noKey;
+                    continue;
+                }
+                $result = $this->firebase->send($credentials, $device->getToken(), $title, $body, $data);
+                if ($result === 'ok') {
+                    ++$sent;
+                    continue;
+                }
+                if ($result === 'unregistered') {
+                    ++$unregistered;
+                    $this->devices->removeById($device);
+                    continue;
+                }
+                ++$error;
+            }
+        }
+
+        $counts = sprintf('sent %d, no_key %d, unregistered %d, error %d', $sent, $noKey, $unregistered, $error);
+
+        if ($sent > 0) {
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_OK,
+                $transactionBy,
+                'scheduled_jobs',
+                $job->getId(),
+                false,
+                'Push notification sent: ' . $counts
+            );
+
+            return ScheduledJobExecutionResult::done('Notification sent: ' . $counts);
+        }
+
+        $reason = $deviceCount === 0 ? 'no_device' : ($noKey > 0 && $unregistered === 0 && $error === 0 ? 'no_key' : ($noKey === $deviceCount ? 'no_key' : 'error'));
+        if ($deviceCount > 0 && $noKey === 0 && $unregistered + $error === $deviceCount) {
+            $reason = $unregistered === $deviceCount ? 'unregistered' : 'error';
+        }
 
         $this->transactionService->logTransaction(
-            $result ? LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_OK : LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_FAIL,
+            LookupService::TRANSACTION_TYPES_SEND_NOTIFICATION_FAIL,
             $transactionBy,
             'scheduled_jobs',
             $job->getId(),
             false,
-            sprintf('Push notification %s for user %d', $result ? 'sent' : 'failed', $user->getId())
+            'Push notification failed (' . $reason . '): ' . $counts
         );
 
-        return $result
-            ? ScheduledJobExecutionResult::done(sprintf('Notification sent to user %d', (int) $user->getId()))
-            : ScheduledJobExecutionResult::failed(sprintf('Notification failed for user %d', (int) $user->getId()));
+        return ScheduledJobExecutionResult::failed($reason, $reason);
+    }
+
+    /**
+     * Recipients of channel `notification`, else the job's user.
+     *
+     * @return list<User>
+     */
+    private function notificationUsers(ScheduledJob $job): array
+    {
+        $users = [];
+        $seen = [];
+        foreach ($job->getRecipients() as $recipient) {
+            if ($recipient->getChannel() !== ScheduledJobRecipient::CHANNEL_NOTIFICATION) {
+                continue;
+            }
+            $user = $recipient->getUser();
+            if (!$user instanceof User || $user->getId() === null) {
+                continue;
+            }
+            $id = (int) $user->getId();
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $users[] = $user;
+        }
+        if ($users !== []) {
+            return $users;
+        }
+        $fallback = $job->getUser();
+
+        return $fallback instanceof User ? [$fallback] : [];
     }
 }

@@ -84,7 +84,6 @@ INSERT INTO `fields` (`id`, `name`, `id_field_types`, `display`, `config`) VALUE
 (233, 'label_expiration_2fa', 7, 1, NULL),
 (236, 'default_language_id', 34, 1, NULL),
 (237, 'anonymous_users', 3, 1, NULL),
-(238, 'firebase_config', 8, 1, NULL),
 (239, 'default_timezone', 35, 1, NULL),
 (240, 'video_src', 37, 0, NULL),
 (241, 'mantine_icon_size', 38, 0, '{\"options\": [{\"text\": \"Small (14px)\", \"value\": \"14\"}, {\"text\": \"Medium (16px)\", \"value\": \"16\"}, {\"text\": \"Large (18px)\", \"value\": \"18\"}, {\"text\": \"Extra Large (20px)\", \"value\": \"20\"}, {\"text\": \"XL (24px)\", \"value\": \"24\"}, {\"text\": \"XXL (32px)\", \"value\": \"32\"}], \"clearable\": true, \"creatable\": true, \"searchable\": false, \"placeholder\": \"16\"}'),

@@ -90,6 +90,9 @@ interface PluginRecordWriterInterface
      * @param PublicSectionScope|null $section the page and section the write was made for, from `PublicSectionAccessService::forSection()`;
      *        the host stores the page version it was served as `page_ref`
      * @param array<string, string> $columnLabels a display label per field key, for columns this write creates or that have none
+     * @param string|null $prompt the public id of the scheduled job whose push this write follows (F421). The host stores
+     *        `prompt_ref` `job:<id>` only when `$prompt` is not null, the actor is the owner, and that owner is a notification
+     *        recipient of the job; otherwise the prompt is ignored
      * @return int the id of the record
      *
      * @throws UserNotManagedException 403 `user_not_managed`: the actor neither is nor manages the owner
@@ -112,6 +115,7 @@ interface PluginRecordWriterInterface
         ?string $randomSeed = null,
         ?PublicSectionScope $section = null,
         array $columnLabels = [],
+        ?string $prompt = null,
     ): int;
 
     /**

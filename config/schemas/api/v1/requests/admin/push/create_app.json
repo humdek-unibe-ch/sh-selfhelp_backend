@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Create Firebase app",
+  "description": "Schema for adding one Firebase key of one app id. The service_account is the JSON text of the key.",
+  "type": "object",
+  "properties": {
+    "app_id": { "type": "string", "minLength": 1, "maxLength": 191 },
+    "label": { "type": "string", "minLength": 1, "maxLength": 191 },
+    "service_account": { "type": "string", "minLength": 1 }
+  },
+  "required": ["app_id", "label", "service_account"],
+  "additionalProperties": false
+}

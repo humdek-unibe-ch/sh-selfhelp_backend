@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Register Device Request",
+  "description": "Schema for registering a native Firebase device token.",
+  "type": "object",
+  "properties": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["ios", "android"]
+    },
+    "app_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 191
+    },
+    "device_name": {
+      "type": "string",
+      "maxLength": 191
+    },
+    "os_version": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "app_version": {
+      "type": "string",
+      "maxLength": 32
+    }
+  },
+  "required": ["token", "platform", "app_id"],
+  "additionalProperties": false
+}

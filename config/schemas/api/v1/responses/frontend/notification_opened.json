@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Notification Opened Response",
+  "description": "Schema for a push-opened answer.",
+  "allOf": [
+    { "$ref": "../common/_response_envelope.json" }
+  ],
+  "properties": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "opened": { "type": "boolean" }
+      },
+      "required": ["opened"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["data"]
+}

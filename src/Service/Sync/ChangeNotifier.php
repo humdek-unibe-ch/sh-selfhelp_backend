@@ -35,7 +35,7 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 final class ChangeNotifier implements ResetInterface
 {
-    public const EVENT_NAME = 'changed';
+    public const EVENT_NAME = RealtimeEventNames::CHANGED;
     public const VERSION = 1;
 
     /** @var array<string, array<string, true>> topic => set of tags */

@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Update Firebase app",
+  "description": "Schema for changing the label or the Firebase key of one app. The service_account is the JSON text of the key.",
+  "type": "object",
+  "properties": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 191 },
+    "service_account": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false,
+  "minProperties": 1
+}

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin\Timeline;
 
+use App\Entity\ScheduledJobRecipient;
 use App\Service\Action\ActionBlinding;
 use App\Service\CMS\OnBehalf\UserLabel;
 use App\Service\Core\LookupService;
@@ -26,8 +27,9 @@ use Doctrine\DBAL\Connection;
  * - `job_cancelled`: a person cancelled or removed the job, or an erasure did; the time comes from the journal of the
  *   job (`transactions`), or, for an erasure, from the time the job was redacted.
  * - `job_converted`: the texts of a queued job were replaced by those of a newer version of the action.
+ * - `job_opened`: the recipient opened the push; the time is `opened_at`.
  *
- * Four bounded queries (one per stream) read the newest rows of each stream with the recipient, the action and the
+ * Five bounded queries (one per stream) read the newest rows of each stream with the recipient, the action and the
  * lookups joined in, so a page costs the same however many events it holds. The two streams that read `transactions`
  * start from the jobs of the participant and look the rows up by table and row (`idx_transactions_table_entry`).
  *
@@ -120,8 +122,34 @@ final class JobTimelineSource
         if ($window->wants(TimelineKind::JobConverted)) {
             array_push($events, ...$this->events($this->convertedRows($userId, $window), TimelineKind::JobConverted, $viewer));
         }
+        if ($window->wants(TimelineKind::JobOpened)) {
+            array_push($events, ...$this->events($this->openedRows($userId, $window), TimelineKind::JobOpened, $viewer));
+        }
 
         return $events;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function openedRows(int $userId, TimelineWindow $window): array
+    {
+        $parameters = [
+            'user' => $userId,
+            'channel' => ScheduledJobRecipient::CHANNEL_NOTIFICATION,
+        ];
+        $sql = sprintf(
+            'SELECT %s, %s AS recipient_label, r.opened_at AS event_at FROM scheduled_jobs j%s'
+            . ' JOIN scheduled_job_recipients r ON r.id_scheduled_jobs = j.id AND r.id_users = :user AND r.channel = :channel'
+            . ' WHERE %s AND r.opened_at IS NOT NULL%s%s ORDER BY r.opened_at DESC, j.id DESC LIMIT %d',
+            self::COLUMNS,
+            UserLabel::sql('ru'),
+            self::JOINS,
+            self::OF_USER,
+            TimelineSql::action('j.id_actions', $window, 'jop', $parameters),
+            TimelineSql::window('r.opened_at', 'j.id', TimelinePosition::RANK_JOB_OPENED, $window, 'jop', $parameters),
+            $window->limit + 1,
+        );
+
+        return $this->fetch($sql, $parameters, []);
     }
 
     /** @return list<array<string, mixed>> */
@@ -282,6 +310,7 @@ final class JobTimelineSource
         $rank = match ($kind) {
             TimelineKind::JobPlanned => TimelinePosition::RANK_JOB_PLANNED,
             TimelineKind::JobConverted => TimelinePosition::RANK_JOB_CONVERTED,
+            TimelineKind::JobOpened => TimelinePosition::RANK_JOB_OPENED,
             default => TimelinePosition::RANK_JOB_OUTCOME,
         };
         $transactionId = TimelineSql::intOrNull($row['tx_id'] ?? null);
@@ -380,6 +409,10 @@ final class JobTimelineSource
     {
         return match ($kind) {
             TimelineKind::JobPlanned => TimelineActor::system(),
+            TimelineKind::JobOpened => TimelineActor::personOrSystem(
+                TimelineSql::intOrNull($row['id_users'] ?? null),
+                TimelineSql::text($row['recipient_label'] ?? null),
+            ),
             TimelineKind::JobCancelled, TimelineKind::JobConverted => TimelineActor::personOrSystem(
                 TimelineSql::intOrNull($row['tx_user_id'] ?? null),
                 TimelineSql::text($row['tx_user_label'] ?? null),
@@ -392,7 +425,7 @@ final class JobTimelineSource
     {
         return match ($kind) {
             TimelineKind::JobPlanned => 'system',
-            TimelineKind::JobCancelled, TimelineKind::JobConverted => 'user',
+            TimelineKind::JobOpened, TimelineKind::JobCancelled, TimelineKind::JobConverted => 'user',
             default => 'job',
         };
     }
@@ -414,6 +447,7 @@ final class JobTimelineSource
                 : ($sends ? 'Could not send ' : 'Failed to run ') . $what,
             TimelineKind::JobSkipped => 'Skipped ' . $what . ($skipReason === null ? '' : ' (' . $skipReason . ')'),
             TimelineKind::JobCancelled => ($status === LookupService::SCHEDULED_JOBS_STATUS_DELETED ? 'Removed ' : 'Cancelled ') . $what,
+            TimelineKind::JobOpened => 'Opened ' . $what,
             default => 'Brought the texts of ' . $what . ' to a newer version of the action',
         };
     }

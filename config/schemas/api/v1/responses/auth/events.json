@@ -35,6 +35,23 @@
                     "items": { "type": "string", "format": "uri" },
                     "description": "Additional plugin realtime topic IRIs the subscriber JWT authorises. Computed at JWT-mint time by dispatching `PluginRealtimePermissionEvent` and gathering allowed topics. Empty when no plugin listener grants this user any topic. The BFF must include these in its upstream `topic=` query params so plugin updates flow over the same SSE connection."
                 },
+                "topics": {
+                    "type": "array",
+                    "description": "Every topic the subscriber JWT grants, each with the event names it carries. Sync topics carry `changed`. The system-update topic carries `system-update`. The impersonation topic carries `impersonation-status`. The plugin state topic (holders of `admin.plugins.manage` only) carries `plugin-state` and `plugin-operation-progress`. Each plugin topic carries `plugin` and `changed`.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "topic": { "type": "string", "format": "uri" },
+                            "events": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "minItems": 1
+                            }
+                        },
+                        "required": ["topic", "events"],
+                        "additionalProperties": false
+                    }
+                },
                 "token": {
                     "type": ["string", "null"],
                     "description": "Short-lived HMAC-SHA256 JWT to send as Authorization: Bearer <token> when subscribing to hubUrl. Authorises `impersonationTopic`, `systemUpdateTopic`, every IRI in `syncTopics` and every IRI in `pluginTopics`, so the BFF only needs one upstream connection. Lifetime equals expiresIn seconds; the BFF should re-mint via this endpoint on every Mercure reconnect. `null` when `transport=cookie` was requested — the backend then sets an HttpOnly `mercureAuthorization` cookie instead."
@@ -45,7 +62,7 @@
                     "description": "Lifetime of token in seconds (MERCURE_SUBSCRIBER_TTL). Treat as an upper bound."
                 }
             },
-            "required": ["hubUrl", "impersonationTopic", "systemUpdateTopic", "syncTopics", "pluginTopics", "token", "expiresIn"],
+            "required": ["hubUrl", "impersonationTopic", "systemUpdateTopic", "syncTopics", "pluginTopics", "topics", "token", "expiresIn"],
             "additionalProperties": false
         }
     },

@@ -12,6 +12,7 @@ namespace App\EventListener;
 
 use App\Entity\System\SystemUpdateOperation;
 use App\Service\Mercure\MercureTopicResolver;
+use App\Service\Sync\RealtimeEventNames;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
@@ -119,7 +120,7 @@ final class SystemUpdateMercurePublisher
                     $payload,
                     true,
                     null,
-                    'system-update',
+                    RealtimeEventNames::SYSTEM_UPDATE,
                 ));
             } catch (\Throwable $e) {
                 $this->logger->error('Failed to publish system-update change to Mercure hub', [

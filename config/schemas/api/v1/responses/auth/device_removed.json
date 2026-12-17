@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Device Removed Response",
+  "description": "Schema for a device-remove answer.",
+  "allOf": [
+    { "$ref": "../common/_response_envelope.json" }
+  ],
+  "properties": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "removed": { "type": "boolean" }
+      },
+      "required": ["removed"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["data"]
+}

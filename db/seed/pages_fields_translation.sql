@@ -47,5 +47,4 @@ INSERT INTO `pages_fields_translation` (`id_pages`, `id_fields`, `id_languages`,
 (87, 106, 3, 'CMS configuration settings'),
 (87, 236, 1, '2'),
 (87, 237, 1, '0'),
-(87, 238, 1, ''),
 (87, 239, 1, '');

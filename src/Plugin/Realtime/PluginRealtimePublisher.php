@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Realtime;
 
+use App\Service\Sync\RealtimeEventNames;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
@@ -75,8 +76,11 @@ final class PluginRealtimePublisher implements PluginRealtimePublisherInterface
         $event = isset($options['event']) ? (string) $options['event'] : $topicKey;
 
         try {
-            $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-            $this->hub->publish(new Update($iri, $json, $private, null, $event));
+            $json = json_encode(
+                ['pluginId' => $pluginId, 'event' => $event, 'payload' => $payload],
+                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+            );
+            $this->hub->publish(new Update($iri, $json, $private, null, RealtimeEventNames::PLUGIN));
         } catch (\Throwable $e) {
             $this->logger->error('Failed to publish plugin realtime update', [
                 'plugin_id' => $pluginId,

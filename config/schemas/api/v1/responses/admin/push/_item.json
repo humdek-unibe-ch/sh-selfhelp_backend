@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Firebase app item",
+  "description": "One Firebase app as a route answers it. The key is never included.",
+  "type": "object",
+  "properties": {
+    "id": { "type": "integer", "minimum": 1 },
+    "app_id": { "type": "string", "minLength": 1 },
+    "label": { "type": "string" },
+    "project_id": { "type": "string", "minLength": 1 },
+    "key_hint": { "type": ["string", "null"] },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  },
+  "required": ["id", "app_id", "label", "project_id", "key_hint", "created_at", "updated_at"],
+  "additionalProperties": false
+}
