@@ -16,11 +16,16 @@ use App\Plugin\Event\Domain\UserDeletedEvent;
 use App\Repository\UserRepository;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Core\UserDataCleanerService;
 use App\Service\Membership\MembershipRecorder;
+use App\Service\Revision\Kind\UserRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Security\DataAccessSecurityService;
 use App\Util\IdList;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -46,6 +51,9 @@ class AdminUserService extends BaseService
         private readonly AdminUserActivationService $activation,
         private readonly AdminUserCacheInvalidator $invalidator,
         private readonly AdminUserWriteRunner $writes,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly UserRevisionAdapter $userAdapter,
     ) {
     }
 
@@ -72,7 +80,14 @@ class AdminUserService extends BaseService
         $created = $this->writes->run(function () use ($userData, $source) {
             $this->validateUserData($userData, true);
 
-            $user = $this->buildUserFromData(new User(), $userData);
+            $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+            $user = $this->buildUserFromData(new User($now, PublicId::generate()), $userData);
+            $password = $userData['password'] ?? null;
+            $hasPassword = is_string($password) && $password !== '';
+            $active = $user->getStatus()?->getLookupCode() === LookupService::USER_STATUS_ACTIVE;
+            if ($hasPassword && $active) {
+                $user->markActivated($now);
+            }
             $this->entityManager->persist($user);
             $this->entityManager->flush();
 
@@ -92,12 +107,16 @@ class AdminUserService extends BaseService
             // Setup validation
             $validationResult = $this->activation->setupUserValidation($user, $userData);
 
+            $scope = $this->recorder->begin($this->userAdapter, (int) $user->getId(), []);
             // Log transaction
             $this->writes->log(
                 LookupService::TRANSACTION_TYPES_INSERT,
                 $user,
                 $this->activation->buildCreateLogMessage($user, $validationResult)
             );
+            $this->recorder->finish($scope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_CREATE,
+            ));
 
             // Get fresh data before invalidating caches
             $result = $this->reader->formatUserForDetail($user, true);
@@ -148,20 +167,22 @@ class AdminUserService extends BaseService
             $user = $this->reader->findUserOrThrow($userId);
             $this->validateUserData($userData, false, $user);
 
-            $this->updateUserFromData($user, $userData);
-            $this->membershipRecorder->around(
-                $userId,
-                LookupService::DATA_REVISION_SOURCES_ADMIN,
-                fn () => $this->memberships->syncRelationships($user, $userData),
-            );
-            $this->entityManager->flush();
+            $this->recorder->around($this->userAdapter, $userId, new RevisionWrite(), function () use ($user, $userId, $userData): void {
+                $this->updateUserFromData($user, $userData);
+                $this->membershipRecorder->around(
+                    $userId,
+                    LookupService::DATA_REVISION_SOURCES_ADMIN,
+                    fn () => $this->memberships->syncRelationships($user, $userData),
+                );
+                $this->entityManager->flush();
 
-            // Log transaction
-            $this->writes->log(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                $user,
-                'User updated: ' . $user->getEmail()
-            );
+                // Log transaction
+                $this->writes->log(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    $user,
+                    'User updated: ' . $user->getEmail()
+                );
+            });
 
             // Get fresh data before invalidating caches
             $result = $this->reader->formatUserForDetail($user, true);
@@ -242,15 +263,17 @@ class AdminUserService extends BaseService
         return $this->writes->run(function () use ($userId, $blocked) {
             $user = $this->reader->findUserOrThrow($userId);
 
-            $user->setBlocked($blocked);
-            $this->entityManager->flush();
+            $this->recorder->around($this->userAdapter, $userId, new RevisionWrite(), function () use ($user, $blocked): void {
+                $user->setBlocked($blocked);
+                $this->entityManager->flush();
 
-            // Log transaction
-            $this->writes->log(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                $user,
-                'User ' . ($blocked ? 'blocked' : 'unblocked') . ': ' . $user->getEmail()
-            );
+                // Log transaction
+                $this->writes->log(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    $user,
+                    'User ' . ($blocked ? 'blocked' : 'unblocked') . ': ' . $user->getEmail()
+                );
+            });
 
             // Get fresh data before invalidating caches
             $result = $this->reader->formatUserForDetail($user, true);
