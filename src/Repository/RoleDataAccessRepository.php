@@ -559,6 +559,43 @@ class RoleDataAccessRepository extends ServiceEntityRepository
     }
 
     /**
+     * The users a caller may read in the admin, as a SQL fragment of user ids.
+     * A superuser sees every user (`SELECT u.id FROM users u`). Anyone else sees
+     * the users in groups they hold a grant on, the same condition
+     * {@see getAccessibleUsersForUser()} uses.
+     *
+     * @return array{sql: string, params: array<string, mixed>}
+     */
+    public function accessibleUserIdsQuery(int $callerId): array
+    {
+        $superRaw = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM rel_roles_users ru INNER JOIN roles r ON r.id = ru.id_roles'
+            . ' WHERE ru.id_users = :caller AND r.is_superuser = 1 AND r.deleted_at IS NULL',
+            ['caller' => $callerId],
+        );
+        $super = is_numeric($superRaw) ? (int) $superRaw : 0;
+        if ($super > 0) {
+            return ['sql' => 'SELECT u.id FROM users u WHERE u.id_status > 0', 'params' => []];
+        }
+
+        return [
+            'sql' => 'SELECT DISTINCT ug.id_users AS id FROM rel_groups_users ug'
+                . ' INNER JOIN users vis ON vis.id = ug.id_users AND vis.id_status > 0'
+                . ' INNER JOIN role_data_access rda ON rda.resource_id = ug.id_groups'
+                . ' INNER JOIN lookups l ON l.id = rda.id_resource_types'
+                . ' INNER JOIN rel_roles_users ru ON ru.id_roles = rda.id_roles'
+                . ' INNER JOIN roles r ON r.id = ru.id_roles AND r.deleted_at IS NULL'
+                . ' WHERE ru.id_users = :caller AND l.type_code = :type_code AND l.lookup_code = :lookup_code'
+                . ' AND rda.crud_permissions > 0',
+            'params' => [
+                'caller' => $callerId,
+                'type_code' => 'resourceTypes',
+                'lookup_code' => 'group',
+            ],
+        ];
+    }
+
+    /**
      * Get accessible users for a user based on group permissions
      * Returns users who belong to groups that the current user can access
      *
@@ -566,7 +603,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      * @param int $resourceTypeId Resource type ID for groups
      * @return array{users: list<array<string, mixed>>, pagination: array<string, mixed>} Users with their group membership info
      */
-    public function getAccessibleUsersForUser(int $userId, int $resourceTypeId, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', ?string $statusBucket = null, ?int $groupId = null, ?int $roleId = null): array
+    public function getAccessibleUsersForUser(int $userId, int $resourceTypeId, \DateTimeImmutable $now, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', ?string $statusBucket = null, ?int $groupId = null, ?int $roleId = null): array
     {
         // First, get all groups that the user can access
         $accessibleGroupIds = $this->getAccessibleGroupIdsForUser($userId, $resourceTypeId);
@@ -629,7 +666,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
         $users = $qb->getQuery()->getResult();
 
         $formattedUsers = array_map(
-            fn($user) => $this->formatUserForResponse($user, 15),
+            fn($user) => $this->formatUserForResponse($user, 15, $now),
             $users
         );
 
@@ -645,7 +682,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      *
      * @return array{users: list<array<string, mixed>>, pagination: array<string, mixed>} Formatted users
      */
-    public function getAllUsersForAdmin(int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', ?string $statusBucket = null, ?int $groupId = null, ?int $roleId = null): array
+    public function getAllUsersForAdmin(\DateTimeImmutable $now, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', ?string $statusBucket = null, ?int $groupId = null, ?int $roleId = null): array
     {
         // Step 1: Build a paginated query for DISTINCT user IDs.
         // We must NOT fetch-join collections here, otherwise setMaxResults() limits
@@ -702,7 +739,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
 
         // Format users (full CRUD permissions for admin)
         $formattedUsers = array_map(
-            fn($user) => $this->formatUserForResponse($user, 15),
+            fn($user) => $this->formatUserForResponse($user, 15, $now),
             $users
         );
 
@@ -835,6 +872,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'description' => $group->getDescription(),
                 'requires_2fa' => $group->isRequires2fa(),
                 'add_to_new_pages' => $group->isAddToNewPages(),
+                'track_activity' => $group->isTrackActivity(),
                 'users_count' => (int) $userCount,
                 'crud' => 15 // Full permissions for accessible groups
             ];
@@ -936,7 +974,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      */
     private function applyUserSorting(QueryBuilder $qb, ?string $sort, string $sortDirection): void
     {
-        $validSortFields = ['email', 'name', 'last_login', 'blocked', 'status', 'user_type', 'code', 'id'];
+        $validSortFields = ['email', 'name', 'last_login', 'created_at', 'activated_at', 'blocked', 'status', 'user_type', 'code', 'id'];
 
         if ($sort && in_array($sort, $validSortFields)) {
             switch ($sort) {
@@ -948,6 +986,12 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                     break;
                 case 'last_login':
                     $qb->orderBy('u.last_login', $sortDirection);
+                    break;
+                case 'created_at':
+                    $qb->orderBy('u.createdAt', $sortDirection);
+                    break;
+                case 'activated_at':
+                    $qb->orderBy('u.activatedAt', $sortDirection);
                     break;
                 default:
                     $qb->orderBy('u.' . $sort, $sortDirection);
@@ -965,15 +1009,9 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      * @param int $crudPermissions
      * @return array<string, mixed>
      */
-    private function formatUserForResponse(User $user, int $crudPermissions = 15): array
+    private function formatUserForResponse(User $user, int $crudPermissions, \DateTimeImmutable $now): array
     {
-        $lastLogin = $user->getLastLogin();
-        $lastLoginFormatted = 'never';
-        if ($lastLogin) {
-            $daysDiff = (new \DateTime())->diff($lastLogin)->days;
-            $lastLoginFormatted = $lastLogin->format('Y-m-d') . ' (' . $daysDiff . ' days ago)';
-        }
-
+        unset($now);
         $groups = array_map(fn($group) => $group->getName(), $user->getGroups()->toArray());
         $roles = array_map(fn($role) => $role->getName(), $user->getUserRoles()->toArray());
 
@@ -985,10 +1023,13 @@ class RoleDataAccessRepository extends ServiceEntityRepository
 
         return [
             'id' => $user->getId(),
+            'public_id' => $user->getPublicId(),
             'email' => $user->getEmail(),
             'name' => $user->getName(),
             'user_name' => $user->getUserName(),
-            'last_login' => $lastLoginFormatted,
+            'created_at' => $this->isoUtc($user->getCreatedAt()),
+            'activated_at' => $this->isoUtc($user->getActivatedAt()),
+            'last_login' => $this->isoUtc($user->getLastLogin()),
             'status' => $user->getStatus()?->getLookupValue(),
             'blocked' => $user->isBlocked(),
             'is_test' => $user->isTest(),
@@ -1003,5 +1044,14 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             'roles' => implode('; ', $roles),
             'crud' => $crudPermissions
         ];
+    }
+
+    private function isoUtc(?\DateTimeImmutable $at): ?string
+    {
+        if ($at === null) {
+            return null;
+        }
+
+        return $at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
     }
 }

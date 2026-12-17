@@ -20,8 +20,8 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Rule 5.2a: every style carries the five settings of a section (`condition`, `data_config`, `css`, `css_mobile`,
- * `debug`), so the editor can set them on any section.
+ * Rule 5.2a: every style carries the six settings of a section (`condition`, `data_config`, `css`, `css_mobile`,
+ * `debug`, `track_clicks`), so the editor can set them on any section.
  *
  * The migration that adds a style links them in the same migration; the plugin catalogue sync links them to each style
  * of its manifest and, at its end, to every style that still misses one (a plugin migration that inserts its style
@@ -43,7 +43,7 @@ final class StyleSettingsLinksTest extends QaKernelTestCase
         parent::setUp();
         $this->connection = $this->service(Connection::class);
         $this->synchronizer = $this->service(PluginCatalogueSynchronizer::class);
-        $this->plugin = new Plugin(self::PLUGIN_ID, 'QA settings plugin', '1.0.0', '0.1.0');
+        $this->plugin = new Plugin(self::PLUGIN_ID, 'QA settings plugin', '1.0.0', '0.1.0', new \DateTimeImmutable('now'));
         $this->em->persist($this->plugin);
         $this->em->flush();
     }
@@ -87,7 +87,7 @@ final class StyleSettingsLinksTest extends QaKernelTestCase
         }
     }
 
-    public function testAStyleOfAManifestGetsTheFiveWhetherItListsThemOrNot(): void
+    public function testAStyleOfAManifestGetsTheSixWhetherItListsThemOrNot(): void
     {
         $data = $this->manifestData();
         $data['styles'][] = [
@@ -102,11 +102,11 @@ final class StyleSettingsLinksTest extends QaKernelTestCase
 
         $silent = $this->styleId('qa-settings-silent-style');
         $listing = $this->styleId('qa-settings-listing-style');
-        self::assertSame($this->sortedSettings(), $this->linkNames($silent), 'The manifest lists none of the five: the style has them.');
+        self::assertSame($this->sortedSettings(), $this->linkNames($silent), 'The manifest lists none of the six: the style has them.');
         self::assertSame(
             $this->sortedWith(['title']),
             $this->linkNames($listing),
-            'The manifest lists one of them: the style has all five, and the listed field once.',
+            'The manifest lists one of them: the style has all six, and the listed field once.',
         );
         self::assertSame('qa-default', $this->connection->fetchOne(
             'SELECT default_value FROM rel_fields_styles WHERE id_styles = :style AND id_fields = (SELECT id FROM fields WHERE name = :name)',
@@ -115,7 +115,7 @@ final class StyleSettingsLinksTest extends QaKernelTestCase
         self::assertSame([], $this->stylesMissingASetting(), self::guardMessage());
     }
 
-    public function testAReSyncWhoseManifestListsNoneOfTheFiveKeepsThem(): void
+    public function testAReSyncWhoseManifestListsNoneOfTheSixKeepsThem(): void
     {
         $first = $this->manifestData();
         $first['styles'][0]['fields'] = [['name' => 'title'], ['name' => 'subtitle']];
@@ -123,21 +123,21 @@ final class StyleSettingsLinksTest extends QaKernelTestCase
         $styleId = $this->styleId('qa-settings-silent-style');
         self::assertSame($this->sortedWith(['subtitle', 'title']), $this->linkNames($styleId));
 
-        // The next release lists one field only, and none of the five
+        // The next release lists one field only, and none of the six
         $second = $this->manifestData();
         $second['styles'][0]['fields'] = [['name' => 'title']];
         $this->synchronizer->sync($this->plugin, new PluginManifest($second));
         self::assertSame(
             $this->sortedWith(['title']),
             $this->linkNames($styleId),
-            'The field the manifest dropped is removed; the five stay.',
+            'The field the manifest dropped is removed; the six stay.',
         );
 
         // And one that lists no field at all
         $third = $this->manifestData();
         $third['styles'][0]['fields'] = [];
         $this->synchronizer->sync($this->plugin, new PluginManifest($third));
-        self::assertSame($this->sortedSettings(), $this->linkNames($styleId), 'Nothing but the five stay.');
+        self::assertSame($this->sortedSettings(), $this->linkNames($styleId), 'Nothing but the six stay.');
         self::assertSame([], $this->stylesMissingASetting(), self::guardMessage());
     }
 
@@ -184,7 +184,7 @@ final class StyleSettingsLinksTest extends QaKernelTestCase
 
     private static function guardMessage(): string
     {
-        return 'Every style carries the five section settings (rule 5.2a). A migration that adds a style links them in the same migration; '
+        return 'Every style carries the six section settings (rule 5.2a). A migration that adds a style links them in the same migration; '
             . 'a plugin gets them from the catalogue sync.';
     }
 
