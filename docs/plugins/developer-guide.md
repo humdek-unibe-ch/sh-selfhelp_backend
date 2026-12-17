@@ -10,7 +10,7 @@ the TPF Workbench Symfony backend (CMS host). This document is the canonical
 - `docs/plugins/plugin-repo-agents-md-template.md` (drop-in AGENTS.md for plugin repos)
 - `docs/plugins/architecture.md` (system-level architecture overview)
 
-Last verified: 2026-12-15 (`saveWithoutOwner` while signed in: call `userId()` first, F484); 2026-12-14 (PHP 8.5 / Node 26 pins, task `2026-12-14-runtime-and-brand` P2); 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
+Last verified: 2026-12-17 (`saveFor` takes optional `prompt`, F421); 2026-12-16 (core form on-behalf writes take `on_behalf_of`; `GET /users/managed` items use the public id, D313); 2026-12-15 (`saveWithoutOwner` while signed in: call `userId()` first, F484); 2026-12-14 (PHP 8.5 / Node 26 pins, task `2026-12-14-runtime-and-brand` P2); 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
 
 > TPF Workbench CMS lives in `tpfwb-backend` (Symfony 7.4 + PHP 8.5). The
 > frontend lives in `tpfwb-frontend` (Next.js + Mantine). The
@@ -921,17 +921,21 @@ any role; the superuser manages everyone; *read* access is not management.
   `managedUserIds($callerId, $groupIds, $limit)`.
 - **The picker.** A plugin page that lets the person choose a participant uses the core route
   `GET /cms-api/v1/users/managed` (permission `form.on_behalf`; query `search`, `group_ids`, `page`, `page_size`; answer
-  `{items: [{id, label}], total, page, page_size}`, labels are display names, never e-mail addresses). The plugin adds no
+  `{items: [{id, label}], total, page, page_size}`, `id` is the participant's public id, labels are display names, never e-mail addresses). The plugin adds no
   picker route of its own. A plugin whose people do not hold `form.on_behalf` may list participants with
-  `managedUserIds()` behind a permission of its own; either way the **write** is what decides.
+  `managedUserIds()` behind a permission of its own; either way the **write** is what decides. Plugin `saveFor` still names the owner by the internal integer user id.
 - **The write.** `PluginRecordWriterInterface::saveFor()` writes a record that belongs to the participant
   (`$ownerUserId`) as the signed-in person (`$actorUserId`) and refuses with `403 user_not_managed` before anything is
   written when the actor neither is nor manages the owner. A write through `saveFor()` is a plugin write: its revision
   has the door `plugin`, the writer `plugin:<id>@<semver>` and the actor kind the host decides: `user` for a signed-in
   person who writes for themselves, `on_behalf` for one who writes for a participant they manage (the history names
   the person as the actor and the participant as the owner, the same as for a core form entered on behalf; you never
-  state or withhold it). The core forms take `on_behalf_of_user_id` and only when `allow_on_behalf` is on
+  state or withhold it). The core forms take `on_behalf_of` (the participant's public id) and only when `allow_on_behalf` is on
   ([17-form-submissions.md](../reference/api/17-form-submissions.md#entering-a-record-on-behalf-of-a-participant-c6)).
+  The optional last named parameter `prompt` is the public id of the scheduled job whose push this write follows.
+  The host stores `prompt_ref` `job:<id>` on the record only when the actor is the owner and that owner is a
+  notification recipient of the job; otherwise the prompt is ignored. `saveWithoutOwner()` takes no prompt: a visitor
+  is never a recipient. The plugin API version stays `0.1.0`.
 - **The page version (rework contract C15).** A public plugin endpoint that serves a section calls
   `PublicSectionAccessService::forSection()` and passes the scope it returns as `section:` to `saveFor()`. The host
   stores the page version that was served (`page:<id>@v<n>`, or `@draft` for an editor's preview) as the `page_ref` of
@@ -1337,8 +1341,8 @@ on a valid `.tpfwbplugin`:
    (adds the plugin's bundle class).
 5. The backend updates `tpfwb.plugins.lock.json` with
    `signing.keyId`, `signature`, and per-migration `sha256`.
-6. The backend dispatches `PluginInstalledEvent` and publishes a
-   Mercure event on `tpfwb/plugins/manifest`.
+6. The backend dispatches `PluginInstalledEvent` and publishes
+   Mercure event `plugin-state` (`change` `installed`) on `tpfwb/plugins/state`.
 7. The frontend
    ([`PluginsProvider.tsx`](../../../tpfwb-frontend/src/app/components/frontend/plugin-runtime/PluginsProvider.tsx))
    sees the Mercure event over the `useAdminPluginsRealtime` SSE

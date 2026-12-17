@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: logout passes the plain refresh token; refresh looks up `hash('sha256', …)`; ACL from `AclRepository::getUserAcl()`); 2026-12-12 (refresh tokens stored as SHA-256; expired rows removed on issue, task `2026-12-11-database-fixes` P3); 2026-12-08.
+Last verified: 2026-12-17 (logout optional `device_token` removes that device, D315); 2026-12-16 (two-factor verify keys the limiter on the challenge's user; the public body carries `challenge`, D313); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: logout passes the plain refresh token; refresh looks up `hash('sha256', …)`; ACL from `AclRepository::getUserAcl()`); 2026-12-12 (refresh tokens stored as SHA-256; expired rows removed on issue, task `2026-12-11-database-fixes` P3); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
@@ -200,7 +200,7 @@ tries many accounts from one source).
 | Endpoint | Per account (counted per) | Per visitor address | Over the limit |
 |---|---|---|---|
 | `POST /auth/login` | lowercased email; failed attempts only; a successful password check resets it. 15 / 15 minutes | failed attempts only; a success does **not** reset it. 100 / 15 minutes | `429` + `Retry-After` header + `data.retry_after` (seconds), even for the correct password |
-| `POST /auth/two-factor-verify` | `id_users`; wrong codes only; a valid code resets it. 15 / 15 minutes | wrong codes only; a success does not reset it. 100 / 15 minutes | `429` + `Retry-After` + `data.retry_after` |
+| `POST /auth/two-factor-verify` | the user of the `challenge`; wrong codes only; a valid code resets it. 15 / 15 minutes | wrong codes only; a success does not reset it. 100 / 15 minutes | `429` + `Retry-After` + `data.retry_after` |
 | `POST /auth/forgot-password` | lowercased email; every request, known account or not. 3 / 1 hour | every request, whatever the email. 20 / 1 hour | no email is sent and it answers `429` + `Retry-After` + `data.retry_after`; below the limits the answer stays the generic `200 {requested: true}`. Unknown addresses are counted the same way, so the `429` cannot be used to enumerate accounts |
 
 There is no permanent lockout: a window frees up on its own, and other
@@ -349,7 +349,9 @@ class JWTService
 
 On logout `AuthController` also calls `JWTService::revokeRefreshToken($refreshToken)` with the plain token the client sent;
 the service hashes it (`hash('sha256', …)`) and removes that row (an unknown token changes nothing).
+When the body holds a non-empty `device_token`, `DeviceService::remove` deletes that device of the caller.
 A controller never touches the entity manager or a repository for this.
+Devices and Firebase keys: [push-notifications.md](push-notifications.md).
 
 ## JWT Key Generation & Configuration
 

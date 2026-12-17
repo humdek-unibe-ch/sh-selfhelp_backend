@@ -18,6 +18,7 @@ use App\Entity\Section;
 use App\Entity\User;
 use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Factories\GroupFactory;
@@ -140,12 +141,12 @@ trait InteractsWithTimeline
             'form_data' => ['title' => $value],
         ];
         if ($onBehalf !== null) {
-            $body['on_behalf_of_user_id'] = (int) $onBehalf->getId();
+            $body['on_behalf_of'] = $onBehalf->getPublicId();
         }
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', $body, $token));
 
-        return self::coerceInt($data['record_id'] ?? null, 'The submit names the record it made');
+        return $this->internalRecordId($this->publicRecordId($data['record_id'] ?? null, 'The submit names the record it made'));
     }
 
     /**
@@ -187,6 +188,7 @@ trait InteractsWithTimeline
     private function timelineJob(User $user, string $plannedAt, array $values = []): int
     {
         $this->db->insert('scheduled_jobs', $values + [
+            'public_id' => PublicId::generate(),
             'id_users' => (int) $user->getId(),
             'id_subject_users' => (int) $user->getId(),
             'id_job_types' => $this->timelineLookup(LookupService::JOB_TYPES, LookupService::JOB_TYPES_EMAIL),
@@ -338,6 +340,6 @@ trait InteractsWithTimeline
 
     private function timelineUsers(): UserFactory
     {
-        return new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        return new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
     }
 }
