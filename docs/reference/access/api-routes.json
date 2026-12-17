@@ -2,6 +2,15 @@
   "generated_by": "php bin/console app:access:export",
   "routes": [
     {
+      "name": "activity_events_ingest",
+      "methods": [
+        "POST"
+      ],
+      "path": "/activity/events",
+      "is_public": true,
+      "permissions": []
+    },
+    {
       "name": "admin_actions_create",
       "methods": [
         "POST"
@@ -178,6 +187,50 @@
       ]
     },
     {
+      "name": "admin_activity_events",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/activity/events",
+      "is_public": false,
+      "permissions": [
+        "admin.activity.read"
+      ]
+    },
+    {
+      "name": "admin_activity_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/activity/export",
+      "is_public": false,
+      "permissions": [
+        "admin.activity.read"
+      ]
+    },
+    {
+      "name": "admin_activity_settings_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/activity/settings",
+      "is_public": false,
+      "permissions": [
+        "admin.activity.read"
+      ]
+    },
+    {
+      "name": "admin_activity_settings_update",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/admin/activity/settings",
+      "is_public": false,
+      "permissions": [
+        "admin.activity.update"
+      ]
+    },
+    {
       "name": "admin_ai_section_prompt_template_get",
       "methods": [
         "GET"
@@ -274,6 +327,17 @@
       "is_public": false,
       "permissions": [
         "admin.asset.update"
+      ]
+    },
+    {
+      "name": "admin_asset_folders_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/asset-folders/{folderId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.asset.read"
       ]
     },
     {
@@ -618,6 +682,17 @@
       ]
     },
     {
+      "name": "admin_cms_apps_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/cms-apps/{id}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.cms_app.read"
+      ]
+    },
+    {
       "name": "admin_cms_apps_assign_page",
       "methods": [
         "POST"
@@ -794,6 +869,17 @@
       ]
     },
     {
+      "name": "admin_data_columns_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/data/tables/{tableId}/columns/{columnId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.data.read"
+      ]
+    },
+    {
       "name": "admin_data_table_column_restore",
       "methods": [
         "POST"
@@ -813,6 +899,17 @@
       "is_public": false,
       "permissions": [
         "admin.data.delete"
+      ]
+    },
+    {
+      "name": "admin_data_tables_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/data/tables/{tableId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.data.read"
       ]
     },
     {
@@ -1154,6 +1251,17 @@
       "is_public": false,
       "permissions": [
         "admin.language.update"
+      ]
+    },
+    {
+      "name": "admin_languages_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/languages/{id}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.language.read"
       ]
     },
     {
@@ -1710,6 +1818,17 @@
       ]
     },
     {
+      "name": "admin_pages_settings_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/pages/{page_id}/settings-history",
+      "is_public": false,
+      "permissions": [
+        "admin.page.read"
+      ]
+    },
+    {
       "name": "admin_page_versions_list",
       "methods": [
         "GET"
@@ -2118,6 +2237,17 @@
       ]
     },
     {
+      "name": "admin_plugins_settings_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/plugins/{pluginId}/settings/history",
+      "is_public": false,
+      "permissions": [
+        "admin.plugins.manage"
+      ]
+    },
+    {
       "name": "admin_plugins_uninstall",
       "methods": [
         "POST"
@@ -2148,6 +2278,72 @@
       "is_public": false,
       "permissions": [
         "admin.plugins.execute"
+      ]
+    },
+    {
+      "name": "admin_push_apps_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/push/apps",
+      "is_public": false,
+      "permissions": [
+        "admin.push.update"
+      ]
+    },
+    {
+      "name": "admin_push_apps_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/push/apps",
+      "is_public": false,
+      "permissions": [
+        "admin.push.read"
+      ]
+    },
+    {
+      "name": "admin_push_apps_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/admin/push/apps/{id}",
+      "is_public": false,
+      "permissions": [
+        "admin.push.update"
+      ]
+    },
+    {
+      "name": "admin_push_apps_update",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/admin/push/apps/{id}",
+      "is_public": false,
+      "permissions": [
+        "admin.push.update"
+      ]
+    },
+    {
+      "name": "admin_push_apps_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/push/apps/{id}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.push.read"
+      ]
+    },
+    {
+      "name": "admin_push_apps_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/push/apps/{id}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.push.update"
       ]
     },
     {
@@ -2189,6 +2385,17 @@
         "GET"
       ],
       "path": "/admin/registration-codes/stats",
+      "is_public": false,
+      "permissions": [
+        "admin.registration_code.read"
+      ]
+    },
+    {
+      "name": "admin_registration_codes_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/registration-codes/{id}/history",
       "is_public": false,
       "permissions": [
         "admin.registration_code.read"
@@ -2379,6 +2586,17 @@
       "is_public": false,
       "permissions": [
         "admin.scheduled_job.manage"
+      ]
+    },
+    {
+      "name": "admin_scheduled_jobs_runner_settings_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/scheduled-jobs/runner/settings/history",
+      "is_public": false,
+      "permissions": [
+        "admin.scheduled_job.read"
       ]
     },
     {
@@ -3113,6 +3331,17 @@
       ]
     },
     {
+      "name": "admin_users_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/users/{userId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.user.read"
+      ]
+    },
+    {
       "name": "admin_users_impersonate",
       "methods": [
         "POST"
@@ -3206,6 +3435,24 @@
         "GET"
       ],
       "path": "/assets/{assetUuid}",
+      "is_public": true,
+      "permissions": []
+    },
+    {
+      "name": "auth_devices_register",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/devices",
+      "is_public": true,
+      "permissions": []
+    },
+    {
+      "name": "auth_devices_remove",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/devices/remove",
       "is_public": true,
       "permissions": []
     },
@@ -3305,6 +3552,15 @@
         "DELETE"
       ],
       "path": "/auth/user/account",
+      "is_public": true,
+      "permissions": []
+    },
+    {
+      "name": "auth_user_activity_preference_update",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/auth/user/activity-preference",
       "is_public": true,
       "permissions": []
     },
@@ -3561,6 +3817,15 @@
       "permissions": []
     },
     {
+      "name": "notifications_opened",
+      "methods": [
+        "POST"
+      ],
+      "path": "/notifications/opened",
+      "is_public": true,
+      "permissions": []
+    },
+    {
       "name": "pages_get_all",
       "methods": [
         "GET"
@@ -3648,7 +3913,7 @@
       "methods": [
         "GET"
       ],
-      "path": "/validate/{user_id}/{token}",
+      "path": "/validate/{token}",
       "is_public": true,
       "permissions": []
     },
@@ -3657,7 +3922,7 @@
       "methods": [
         "POST"
       ],
-      "path": "/validate/{user_id}/{token}/complete",
+      "path": "/validate/{token}/complete",
       "is_public": true,
       "permissions": []
     }
@@ -3686,6 +3951,14 @@
     {
       "name": "admin.action.update",
       "description": "Can update actions"
+    },
+    {
+      "name": "admin.activity.read",
+      "description": "See participants' activity and its setup"
+    },
+    {
+      "name": "admin.activity.update",
+      "description": "Change how participant activity is recorded"
     },
     {
       "name": "admin.analytics.read",
@@ -3866,6 +4139,14 @@
     {
       "name": "admin.plugins.purge",
       "description": "Execute the destructive plugin purge operation."
+    },
+    {
+      "name": "admin.push.read",
+      "description": "See the Firebase apps that send push"
+    },
+    {
+      "name": "admin.push.update",
+      "description": "Add, change and remove Firebase apps that send push"
     },
     {
       "name": "admin.registration_code.create",

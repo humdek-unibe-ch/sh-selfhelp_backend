@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend 0.2.0 (working tree of 2026-11-30, including the December revision rework).
-Last verified: 2026-12-15 (every table InnoDB: `default_table_options.engine`, the connection init command, two guards, D302, F685); 2026-12-12 (task `2026-12-11-database-fixes` part 1: one charset `utf8mb4` / `utf8mb4_0900_ai_ci`, catalogue keys RESTRICT, marked languages, `data_tables.name_live`, `data_rows.id_users` FK, refresh `token_hash` CHAR(64), no stored routines, migration `Version20261211235651`); 2026-12-11 (task `2026-12-11-text-store-history` part 1, D263: `texts.owner_kind` is `texts.id_text_owner_kinds` and `revisions.kind` is `revisions.id_revision_kinds`, lookups of the closed groups `textOwnerKinds` and `revisionKinds` with restrict keys; a `res:<type>` row per plugin resource type; migration `Version20261211173815`); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: `navigation_menu_item_translations` and `action_translations` dropped, and the columns `navigation_menu_items.label`, `navigation_settings.logo_alt` and `assets.alt`; their texts are `texts` rows of the owners `navigation_item`, `navigation_settings`, `asset` and `action`, and the global values those of the owner `global`; migration `Version20261209182708`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: `texts`, `section_properties` and `page_properties` replace the two field translation tables, no language `all`, languages from 1, `fields.translatable`, the five section settings are properties, `data_cells` has a surrogate id and a nullable language); 2026-12-08 (the readers that map stored keys back to input names are `FormRecordReader`'s, after the split of `DataService`; `DeletedFilter` is `App\Util\DeletedFilter`); 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
+Last verified: 2026-12-17 (`activity_events`, `groups.track_activity`, `users.activity_choice`, sixth section setting `track_clicks`; D321); 2026-12-17 (`devices`, `firebase_apps`, `scheduled_jobs.public_id`, `scheduled_job_recipients.opened_at`, `data_rows.prompt_ref`; `users.device_token` dropped; D315, F421); 2026-12-16 (journal kinds of D319; request-log retention and `service_account` / `token` masking; runner settings without interval columns, D316 to D319); 2026-12-16 (`users.public_id`, `created_at`, `activated_at`, hashed tokens; `data_rows.public_id`; `user_2fa_codes.challenge`; D313, D314); 2026-12-15 (every table InnoDB: `default_table_options.engine`, the connection init command, two guards, D302, F685); 2026-12-12 (task `2026-12-11-database-fixes` part 1: one charset `utf8mb4` / `utf8mb4_0900_ai_ci`, catalogue keys RESTRICT, marked languages, `data_tables.name_live`, `data_rows.id_users` FK, refresh `token_hash` CHAR(64), no stored routines, migration `Version20261211235651`); 2026-12-11 (task `2026-12-11-text-store-history` part 1, D263: `texts.owner_kind` is `texts.id_text_owner_kinds` and `revisions.kind` is `revisions.id_revision_kinds`, lookups of the closed groups `textOwnerKinds` and `revisionKinds` with restrict keys; a `res:<type>` row per plugin resource type; migration `Version20261211173815`); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: `navigation_menu_item_translations` and `action_translations` dropped, and the columns `navigation_menu_items.label`, `navigation_settings.logo_alt` and `assets.alt`; their texts are `texts` rows of the owners `navigation_item`, `navigation_settings`, `asset` and `action`, and the global values those of the owner `global`; migration `Version20261209182708`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: `texts`, `section_properties` and `page_properties` replace the two field translation tables, no language `all`, languages from 1, `fields.translatable`, the five section settings are properties, `data_cells` has a surrogate id and a nullable language); 2026-12-08 (the readers that map stored keys back to input names are `FormRecordReader`'s, after the split of `DataService`; `DeletedFilter` is `App\Util\DeletedFilter`); 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
 Source of truth: the Doctrine entities in `src/Entity/` and the migrations in `migrations/`. The column reference below was generated from the entity mapping (`php bin/console doctrine:schema:create --dump-sql`); CI keeps mapping and migrations in sync (`composer validate-db`).
 
 This page holds the **column-level detail** of the backend schema. For the big picture (which tables exist, what each is for and how they relate) read the workspace overview [concepts/data-model.md](../../../concepts/data-model.md); for the concepts behind the tables read [concepts/concepts.md](../../../concepts/concepts.md). A one-line purpose per table is in the [database inventory](../reference/database-inventory.md).
@@ -57,17 +57,17 @@ User and editor data never gets its own SQL table. It lives in `data_tables`, `d
 - **`data_cols.id_value_type`** (lookup group `dataColValueTypes`: `text`, `number`, `date`, `datetime`, `boolean`, `file`; NULL = text) tells `DataQueryEngine` how to compare and sort the cell text. `file` marks a column of uploaded files without a `file-input` section (`DataColumnService::markFileColumns()`).
 - **`data_cells`** has one value per row, column and language. `id_languages` is NULL for a cell without a language (a plain value, the same for everybody) and a real language id for a translated value, one cell per language in the same row. `language_key` (`COALESCE(id_languages, 0)`, generated by the database) carries the unique key `(id_data_rows, id_data_cols, language_key)`, so a row has at most one cell without a language and one per language. A read follows the chain requested language, the cell without a language, effective default ([data-query-engine.md](./data-query-engine.md)).
 - **`data_tables.name_live`**: generated column `IF(deleted_at IS NULL, name, NULL)` with unique key `uq_data_tables_name_live`, so a live table name is unique (F652). Creation of a missing table uses `DataTableRepository::insertLiveIfAbsent()` (duplicate-key insert) so two concurrent first saves share one table.
-- **`data_rows`**: `id_users` is the owner (NULL for anonymous; foreign key `fk_data_rows_id_users` → `users.id`, `ON DELETE RESTRICT`; `UserDataCleanerService` removes a user's rows before any path deletes the user); `id_action_trigger_types` the last trigger; `version` the record version, raised with every change (a stale `expected_version` is a 409); `content_ref` and `page_ref` the content and page version the newest write named (`page:<id>@v<n>`, `page:<id>@draft`, `res:<type>:<id>@v<n>`); `excluded_at`, `excluded_reason`, `id_excluded_by_users` mark a record left out of analysis; `deleted_at`, `id_deleted_by_users` the soft delete. Two covering indexes serve list reads: `idx_data_rows_table_timestamp (id_data_tables, timestamp, id, deleted_at)` and `idx_data_rows_table_user_timestamp (id_data_tables, id_users, timestamp, id, deleted_at)`.
+- **`data_rows`**: `id_users` is the owner (NULL for anonymous; foreign key `fk_data_rows_id_users` → `users.id`, `ON DELETE RESTRICT`; `UserDataCleanerService` removes a user's rows before any path deletes the user); `id_action_trigger_types` the last trigger; `version` the record version, raised with every change (a stale `expected_version` is a 409); `content_ref` and `page_ref` the content and page version the newest write named (`page:<id>@v<n>`, `page:<id>@draft`, `res:<type>:<id>@v<n>`); `prompt_ref` the push a later write followed (`job:<job id>`, F421; a write without `prompt` leaves it); `excluded_at`, `excluded_reason`, `id_excluded_by_users` mark a record left out of analysis; `deleted_at`, `id_deleted_by_users` the soft delete. Two covering indexes serve list reads: `idx_data_rows_table_timestamp (id_data_tables, timestamp, id, deleted_at)` and `idx_data_rows_table_user_timestamp (id_data_tables, id_users, timestamp, id, deleted_at)`.
 
 See [data-query-engine.md](./data-query-engine.md) for reads and [record-history.md](./record-history.md) for history.
 
 ### Revision journal
 
-`revisions` (one row per persisted change of one item: `id_revision_kinds`, `item_id`, `version`, `scope_key`, operation and source lookups, `actor_kind`, `id_users`, `id_impersonating_users`, `id_owner_users`, `id_scheduled_jobs`, `id_transactions`, `writer`, `content_ref`, `page_ref`, `membership_ref`, `random_seed`; unique `(id_revision_kinds, item_id, version)`), `revision_changes` (per part and language: before and after value, or a checkpoint) and `revision_values` (immutable values stored once per `scope_key` and content hash) are the one history of every versioned kind: records, pages, page access, actions, menu items (`navigation_item`), menus, navigation settings, assets, groups, roles, memberships, the global values (`global_values`), the system texts (`system_texts`) and the items of plugin resource types (`res:<type>`). The kind is a lookup of the closed group `revisionKinds` (D263), as `role_data_access.id_resource_types` is one of `resourceTypes`; its key has no `ON DELETE`, so a kind with history cannot be deleted and a version of an unknown kind is refused. They replaced `page_versions` and `data_revisions*` (migration `Version20261128000042`). A revision has no foreign key to the versioned item, so history outlives it; actor links are `SET NULL`. Service: `RevisionJournal` in `src/Service/Revision/`.
+`revisions` (one row per persisted change of one item: `id_revision_kinds`, `item_id`, `version`, `scope_key`, operation and source lookups, `actor_kind`, `id_users`, `id_impersonating_users`, `id_owner_users`, `id_scheduled_jobs`, `id_transactions`, `writer`, `content_ref`, `page_ref`, `membership_ref`, `random_seed`; unique `(id_revision_kinds, item_id, version)`), `revision_changes` (per part and language: before and after value, or a checkpoint) and `revision_values` (immutable values stored once per `scope_key` and content hash) are the one history of every versioned kind: records, pages, page access, actions, menu items (`navigation_item`), menus, navigation settings, assets, groups, roles, memberships, the global values (`global_values`), the system texts (`system_texts`), languages, CMS apps, a user's own fields, data tables and columns, settings pages, asset folders, plugin settings, runner settings, registration codes, Firebase apps (`firebase_app`), and the items of plugin resource types (`res:<type>`). The kind is a lookup of the closed group `revisionKinds` (D263), as `role_data_access.id_resource_types` is one of `resourceTypes`; its key has no `ON DELETE`, so a kind with history cannot be deleted and a version of an unknown kind is refused. They replaced `page_versions` and `data_revisions*` (migration `Version20261128000042`). A revision has no foreign key to the versioned item, so history outlives it; actor links are `SET NULL`. Service: `RevisionJournal` in `src/Service/Revision/`.
 
 ### Deleted markers
 
-`deleted_at` (UTC) and `id_deleted_by_users` (`SET NULL`) on `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`, `data_tables`, `data_cols`, `data_rows` and `cms_apps`. Readers leave marked rows out through `App\Util\DeletedFilter`; entities use `DeletedMarkerTrait`. A cancelled scheduled job gets the status `deleted` instead. Names are unique among live rows only.
+`deleted_at` (UTC) and `id_deleted_by_users` (`SET NULL`) on `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`, `data_tables`, `data_cols`, `data_rows`, `cms_apps`, `languages` and `firebase_apps`. Readers leave marked rows out through `App\Util\DeletedFilter`; entities use `DeletedMarkerTrait`. A cancelled scheduled job gets the status `deleted` instead. Names are unique among live rows only.
 
 ### Foreign keys that keep history
 
@@ -81,9 +81,9 @@ Catalogue keys are `RESTRICT` (F650): foreign keys from data, history, users or 
 
 ### Audit tables
 
-`transactions` (data changes; `id_users` `SET NULL`), `data_access_audits` (refused data-access decisions only; `record_ref` names a record version) and `api_request_logs` (request log; a user's rows are deleted with the user).
+`transactions` (the one operations log of data changes; `id_users` `SET NULL`), `data_access_audits` (refused data-access decisions only; `record_ref` names a record version) and `api_request_logs` (request log; a user's rows are deleted with the user; rows older than `request_log_retention_days` are deleted daily by the `retention_cleanup` job).
 
-No log keeps a secret. `transactions.transaction_log.url` and `data_access_audits.request_uri` hold the request path without its query string. `api_request_logs` drops the `Authorization`, `Cookie` and `X-Api-Key` headers and masks (`********`) every parameter, header and response field whose name contains `password`, `token` or `secret`, ends in an api, guest, access, private or session key (`guest_key`, `X-SurveyJs-Guest-Key`, `guestKey`), or is `key`, `apikey`, `api_key` or a card number (`ApiRequestLoggerService::maskSecrets`).
+No log keeps a secret. `transactions.transaction_log.url` and `data_access_audits.request_uri` hold the request path without its query string. `api_request_logs` drops the `Authorization`, `Cookie` and `X-Api-Key` headers and masks (`********`) every parameter, header and response field whose name contains `password`, `token` or `secret`, ends in an api, guest, access, private or session key (`guest_key`, `X-SurveyJs-Guest-Key`, `guestKey`), or is `key`, `apikey`, `api_key`, `service_account` or a card number (`ApiRequestLoggerService::maskSecrets`). The stored path replaces the value of a `token` route parameter with `********`. The request log is an operations and debugging log, not research activity; it may still hold copies of what an admin read, which only request-log retention removes.
 
 ## Stored routines
 
@@ -100,6 +100,7 @@ Generated on 2026-11-30 from the Doctrine mapping; "References" names the target
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
+| `public_id` | CHAR(36) | no |  |  |
 | `email` | VARCHAR(100) | no |  |  |
 | `name` | VARCHAR(100) | yes |  |  |
 | `password` | VARCHAR(255) | yes |  |  |
@@ -112,16 +113,18 @@ Generated on 2026-11-30 from the Doctrine mapping; "References" names the target
 | `password_reset_token` | VARCHAR(64) | yes |  |  |
 | `password_reset_expires_at` | DATETIME | yes |  |  |
 | `id_languages` | INT | yes |  | `languages`, cascade |
+| `created_at` | DATETIME | no |  |  |
+| `activated_at` | DATETIME | yes |  |  |
 | `last_login` | DATETIME | yes |  |  |
-| `device_token` | VARCHAR(200) | yes |  |  |
 | `receives_notifications` | TINYINT | no | `1` |  |
 | `receives_emails` | TINYINT | no | `1` |  |
 | `user_name` | VARCHAR(100) | yes |  |  |
 | `acl_version` | VARCHAR(36) | yes |  |  |
 | `id_user_types` | INT | no |  | `lookups`, cascade |
 | `id_timezones` | INT | yes |  | `lookups`, cascade |
+| `activity_choice` | SMALLINT | yes |  |  |
 
-Primary key: `id`. Unique: `(email)`, `(user_name)`.
+Primary key: `id`. Unique: `(email)`, `(user_name)`, `(public_id)` (`uq_users_public_id`), `(token)` (`uq_users_token`), `(password_reset_token)` (`uq_users_password_reset_token`). `activity_choice` is `null` (not chosen), `1` (share) or `0` (do not share). `public_id` is a random UUID v4. `token` and `password_reset_token` hold the SHA-256 hex of the mailed token, never the token. `created_at` is set on every create path; `activated_at` when validation completes, or when a user is created already active. Nothing is back-filled.
 
 #### `groups`
 
@@ -132,6 +135,7 @@ Primary key: `id`. Unique: `(email)`, `(user_name)`.
 | `description` | VARCHAR(250) | no |  |  |
 | `requires_2fa` | TINYINT | no |  |  |
 | `add_to_new_pages` | TINYINT | no | `0` |  |
+| `track_activity` | TINYINT | no | `0` |  |
 | `acl_version` | VARCHAR(36) | yes |  |  |
 | `deleted_at` | DATETIME | yes |  |  |
 | `id_deleted_by_users` | INT | yes |  | `users`, set null |
@@ -227,18 +231,36 @@ Primary key: `id_groups,id_pages`.
 
 Primary key: `id`. Unique: `(token_hash)` (`uq_refresh_tokens_token_hash`). The column holds the SHA-256 hex of the token the client holds; the clear token is never stored (F653; hashing is part 3 of this task).
 
+#### `devices`
+
+| Column | Type | Null | Default | References |
+| --- | --- | --- | --- | --- |
+| `id` | INT auto | no |  |  |
+| `app_id` | VARCHAR(191) | no |  |  |
+| `platform` | VARCHAR(16) | no |  |  |
+| `token` | VARCHAR(512) | no |  |  |
+| `device_name` | VARCHAR(191) | yes |  |  |
+| `os_version` | VARCHAR(64) | yes |  |  |
+| `app_version` | VARCHAR(32) | yes |  |  |
+| `created_at` | DATETIME | no |  |  |
+| `last_seen_at` | DATETIME | no |  |  |
+| `id_users` | INT | no |  | `users`, cascade |
+
+Primary key: `id`. Unique: `(token)` (`uq_devices_token`). Index `idx_devices_user` (`id_users`). `platform` is `ios` or `android`. `app_id` is the bundle id or package name the app reports. A token that another user held moves to the caller. Rows go with the user (`UserDataCleanerService`) and when Firebase answers `UNREGISTERED` or `404`. `users.device_token` is gone. See [push-notifications.md](push-notifications.md).
+
 #### `user_2fa_codes`
 
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
 | `code` | VARCHAR(6) | no |  |  |
+| `challenge` | CHAR(36) | no |  |  |
 | `created_at` | DATETIME | no |  |  |
 | `expires_at` | DATETIME | no |  |  |
 | `is_used` | TINYINT | no |  |  |
 | `id_users` | INT | no |  | `users`, cascade |
 
-Primary key: `id`.
+Primary key: `id`. Unique: `(challenge)` (`uq_user_2fa_codes_challenge`). `challenge` is a random UUID v4 returned by login instead of `id_users`.
 
 #### `validation_codes`
 
@@ -362,7 +384,7 @@ Primary key: `id`. Unique: `(id_pages,path_pattern)`.
 | `id_styles` | INT | no |  | `styles`, cascade |
 | `name` | VARCHAR(100) | no |  |  |
 
-Primary key: `id`. The five section settings (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are not columns: they are the non-translatable fields of the same names, linked to every style, and their values are rows of `section_properties`.
+Primary key: `id`. The six section settings (`condition`, `data_config`, `css`, `css_mobile`, `debug`, `track_clicks`) are not columns: they are the non-translatable fields of the same names, linked to every style, and their values are rows of `section_properties`.
 
 #### `rel_pages_sections`
 
@@ -491,7 +513,7 @@ Primary key: `id`. Unique: `(id_text_owner_kinds,owner_id,text_key,id_languages)
 | `id_sections` | INT | no |  | `sections`, cascade |
 | `id_fields` | INT | no |  | `fields`, cascade |
 
-Primary key: `id_sections,id_fields`. The value of a field with `translatable = 0` of a section, with no language; the five section settings are rows here. Only `PropertyStore` writes the table.
+Primary key: `id_sections,id_fields`. The value of a field with `translatable = 0` of a section, with no language; the six section settings are rows here. Only `PropertyStore` writes the table.
 
 #### `page_properties`
 
@@ -714,12 +736,14 @@ Primary key: `id`. Unique: `(id_data_tables,field_key_live)`.
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
+| `public_id` | CHAR(36) | no |  |  |
 | `timestamp` | DATETIME | no |  |  |
 | `id_users` | INT | yes |  | `users`, restrict |
 | `id_action_trigger_types` | INT | yes |  |  |
 | `version` | INT | no | `1` |  |
 | `content_ref` | VARCHAR(191) | yes |  |  |
 | `page_ref` | VARCHAR(191) | yes |  |  |
+| `prompt_ref` | VARCHAR(191) | yes |  |  |
 | `excluded_at` | DATETIME | yes |  |  |
 | `excluded_reason` | LONGTEXT | yes |  |  |
 | `deleted_at` | DATETIME | yes |  |  |
@@ -727,7 +751,7 @@ Primary key: `id`. Unique: `(id_data_tables,field_key_live)`.
 | `id_excluded_by_users` | INT | yes |  | `users`, set null |
 | `id_deleted_by_users` | INT | yes |  | `users`, set null |
 
-Primary key: `id`. Foreign key `fk_data_rows_id_users` → `users` (`ON DELETE RESTRICT`).
+Primary key: `id`. Unique: `(public_id)` (`uq_data_rows_public_id`). `public_id` is a random UUID v4, the id public routes and variables use. Foreign key `fk_data_rows_id_users` → `users` (`ON DELETE RESTRICT`). `prompt_ref` is `job:<job id>` when a write named a push the caller received; NULL when none did.
 
 #### `data_cells`
 
@@ -773,7 +797,7 @@ Primary key: `id`. Unique: `(id_data_rows,id_data_cols,language_key)`. `id_langu
 | `id_scheduled_jobs` | INT | yes |  | `scheduled_jobs`, set null |
 | `id_revision_kinds` | INT | no |  | `lookups` (`revisionKinds`), restrict |
 
-Primary key: `id`. Unique: `(id_revision_kinds,item_id,version)`. The kind is a `revisionKinds` lookup: `record`, `page`, `page_access`, `action`, `asset`, `group`, `role`, `membership`, `navigation_item`, `navigation_menu`, `navigation_settings`, `global_values`, `system_texts`, or `res:<type>` for an item of a plugin resource type (tagged with the plugin, as in `textOwnerKinds`). The kind key has no `ON DELETE`: a kind with history cannot be deleted, and a version of an unknown kind is refused.
+Primary key: `id`. Unique: `(id_revision_kinds,item_id,version)`. The kind is a `revisionKinds` lookup: `record`, `page`, `page_access`, `action`, `asset`, `group`, `role`, `membership`, `navigation_item`, `navigation_menu`, `navigation_settings`, `global_values`, `system_texts`, `language`, `cms_app`, `user`, `data_table`, `data_column`, `settings_page`, `asset_folder`, `plugin_settings`, `scheduler_settings`, `registration_code`, `firebase_app`, or `res:<type>` for an item of a plugin resource type (tagged with the plugin, as in `textOwnerKinds`). The kind key has no `ON DELETE`: a kind with history cannot be deleted, and a version of an unknown kind is refused.
 
 #### `revision_changes`
 
@@ -907,6 +931,7 @@ Primary key: `id`. Unique: `(open_key)`.
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
+| `public_id` | CHAR(36) | no |  |  |
 | `record_ref` | VARCHAR(191) | yes |  |  |
 | `date_create` | DATETIME | no |  |  |
 | `date_to_be_executed` | DATETIME | no |  |  |
@@ -929,7 +954,7 @@ Primary key: `id`. Unique: `(open_key)`.
 | `id_action_trigger_logs` | INT | yes |  | `action_trigger_logs`, set null |
 | `id_subject_users` | INT | yes |  | `users`, set null |
 
-Primary key: `id`.
+Primary key: `id`. Unique: `(public_id)` (`uq_scheduled_jobs_public_id`). `public_id` is a random UUID v4; a push names its job to the device with it.
 
 #### `scheduled_job_recipients`
 
@@ -944,8 +969,9 @@ Primary key: `id`.
 | `created_at` | DATETIME | no |  |  |
 | `id_scheduled_jobs` | INT | no |  | `scheduled_jobs`, cascade |
 | `id_users` | INT | yes |  | `users`, set null |
+| `opened_at` | DATETIME | yes |  |  |
 
-Primary key: `id`.
+Primary key: `id`. `opened_at` is UTC of the first open of a push by that recipient; NULL until then. A notification job gets one row with channel `notification` when it is created.
 
 #### `scheduled_job_reminders`
 
@@ -987,8 +1013,6 @@ Primary key: `id`.
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
 | `enabled` | TINYINT | no | `1` |  |
-| `interval_seconds` | INT | no | `60` |  |
-| `max_jobs_per_run` | INT | yes | `100` |  |
 | `lock_ttl_seconds` | INT | no | `120` |  |
 | `stale_running_after_seconds` | INT | no | `900` |  |
 | `retention_max_runs` | INT | yes | `5000` |  |
@@ -1057,6 +1081,31 @@ Primary key: `id`.
 
 Primary key: `id`.
 
+### Participant activity
+
+#### `activity_events`
+
+| Column | Type | Null | Default | References |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT auto | no |  |  |
+| `id_users` | INT | no |  | `users`, cascade |
+| `client_event_id` | CHAR(36) | no |  |  |
+| `session_id` | CHAR(36) | no |  |  |
+| `kind` | VARCHAR(16) | no |  |  |
+| `client_type` | VARCHAR(16) | no |  |  |
+| `client_version` | VARCHAR(32) | yes |  |  |
+| `id_pages` | INT | no |  | `pages` |
+| `page_ref` | VARCHAR(191) | no |  |  |
+| `id_sections` | INT | yes |  |  |
+| `started_at` | DATETIME(3) | no |  |  |
+| `ended_at` | DATETIME(3) | yes |  |  |
+| `visible_ms` | INT | yes |  |  |
+| `is_test` | TINYINT | no |  |  |
+| `id_scheduled_jobs` | INT | yes |  |  |
+| `created_at` | DATETIME | no |  |  |
+
+Primary key: `id`. Unique: `(id_users, client_event_id)` (`uq_activity_events_client`). Indexes `idx_activity_events_user_time` (`id_users`, `started_at`) and `idx_activity_events_page_time` (`id_pages`, `started_at`). `kind` is `page_view` or `click`. `client_type` is `web` or `mobile`. Rows go with `UserDataCleanerService` and, when `activity_retention_days` is not `0`, with `retention_cleanup`. See [activity-tracking.md](activity-tracking.md).
+
 ### Analytics
 
 #### `page_views`
@@ -1084,6 +1133,23 @@ Primary key: `id`. Unique: `(view_date,id_pages,platform,visitor_hash)`.
 Primary key: `id`. Unique: `(view_date,referrer_host)`.
 
 ### Plugins and system
+
+#### `firebase_apps`
+
+| Column | Type | Null | Default | References |
+| --- | --- | --- | --- | --- |
+| `id` | INT auto | no |  |  |
+| `app_id` | VARCHAR(191) | no |  |  |
+| `label` | VARCHAR(191) | no |  |  |
+| `project_id` | VARCHAR(191) | no |  |  |
+| `service_account` | LONGTEXT | no |  |  |
+| `key_hint` | VARCHAR(8) | yes |  |  |
+| `created_at` | DATETIME | no |  |  |
+| `updated_at` | DATETIME | no |  |  |
+| `deleted_at` | DATETIME | yes |  |  |
+| `id_deleted_by_users` | INT | yes |  | `users`, set null |
+
+Primary key: `id`. Index `idx_firebase_apps_id_deleted_by_users`. `app_id` is unique among live rows in `FirebaseAppService`. `service_account` is the service-account JSON, encrypted (`enc:v1:`); no route returns it. `key_hint` is the last four characters of `private_key_id`. Kind `firebase_app` of the revision journal. See [push-notifications.md](push-notifications.md).
 
 #### `plugins`
 
