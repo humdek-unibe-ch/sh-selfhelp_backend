@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (the field flag is `translatable`; a property carries `value`, a text carries `translations`; `item_texts`; no `global_fields`; the texts come from `texts` and the properties from `section_properties`); 2026-12-04 (a translation entry is `{language_id, content}`, the field `meta` is retired; route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
+Last verified: 2026-12-17 (sixth section setting `track_clicks`; D321); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (the field flag is `translatable`; a property carries `value`, a text carries `translations`; `item_texts`; no `global_fields`; the texts come from `texts` and the properties from `section_properties`); 2026-12-04 (a translation entry is `{language_id, content}`, the field `meta` is retired; route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Get Section
@@ -129,7 +129,7 @@ The response follows the standard API envelope pattern and includes the followin
 
 Each field also carries `scope` (`content`, `common`, `web` or `mobile`, derived by the backend; the inspector groups by it) and `title`. The example above is abridged.
 
-A translation entry is `{language_id, language_code, content}` and nothing else (the SelfHelp 1 `meta` of a field value was retired on 2026-12-04). There is no language-independent row: a field that is not translatable has no entry and carries `value`. The five settings of a section (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are ordinary fields of scope `common` and are not part of any other member of the answer (there is no `global_fields`).
+A translation entry is `{language_id, language_code, content}` and nothing else (the SelfHelp 1 `meta` of a field value was retired on 2026-12-04). There is no language-independent row: a field that is not translatable has no entry and carries `value`. The six settings of a section (`condition`, `data_config`, `css`, `css_mobile`, `debug`, `track_clicks`) are ordinary fields of scope `common` and are not part of any other member of the answer (there is no `global_fields`).
 
 ### JSON Schema
 

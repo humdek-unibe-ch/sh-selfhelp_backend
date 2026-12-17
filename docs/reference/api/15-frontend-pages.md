@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-15 (by-keyword answers 404 for a page the caller may not see, F487); 2026-12-11 (`/languages` marks the CMS default language with `isDefault`, D261); 2026-12-10 (the update-screen texts are the system texts `mobile.update_required.*` / `mobile.update_available.*`; the minimum mobile release is 0.3.0); 2026-12-09 (the language list holds every language (ids start at 1; there is no language-independent row)); 2026-12-07 (page-access platform from `X-Client-Type` only); 2026-12-03 (`tpfwb-mobile-config` texts under `data.texts`).
+Last verified: 2026-12-17 (page payload `activity` next to `sync`; `track_clicks` after the cache; D321); 2026-12-15 (by-keyword answers 404 for a page the caller may not see, F487); 2026-12-11 (`/languages` marks the CMS default language with `isDefault`, D261); 2026-12-10 (the update-screen texts are the system texts `mobile.update_required.*` / `mobile.update_available.*`; the minimum mobile release is 0.3.0); 2026-12-09 (the language list holds every language (ids start at 1; there is no language-independent row)); 2026-12-07 (page-access platform from `X-Client-Type` only); 2026-12-03 (`tpfwb-mobile-config` texts under `data.texts`).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -103,11 +103,16 @@ callers are treated as a guest (user id 0, no groups).
   Page ACL select still applies on top. Preview responses are sent with
   no-store/no-cache headers.
 
-**Response:** `{ page, sync }`: the finished section tree in the requested
+**Response:** `{ page, sync, activity }`: the finished section tree in the requested
 language (served from the live copy `pages.published_json`, or the draft for a
-preview), and the `sync` block (`depends_on` tags, `valid_until`) the client uses
+preview), the `sync` block (`depends_on` tags, `valid_until`) the client uses
 to refetch after a change notice or when time changes the result
-([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)).
+([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)),
+and `activity` `{ "track": bool, "page_ref": string }` added after the page cache.
+`track` is true only when this caller is tracked, layer 4 allows the page, and the
+published version is served; a preview has `track` false. A section carries
+`track_clicks: true` only when it is marked and click tracking is on for this caller.
+See [activity-tracking.md](../../developer/activity-tracking.md).
 Every text of the tree (section fields, page title and description) is the
 requested language's, or the effective default language's when the requested one
 is missing or empty; the same rule serves a published page and a preview

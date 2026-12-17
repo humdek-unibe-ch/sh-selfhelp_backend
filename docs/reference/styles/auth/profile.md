@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: TPF Workbench (self-service account management, `@tpfwb/shared`, frontend renderer).
-Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-05.
+Last verified: 2026-12-17 (`activity_share_label`, `activity_share_description`; D321); 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-05.
 Source of truth: `IProfileStyle` in `@tpfwb/shared`, `ProfileStyle.tsx`, `App\Service\Auth\ProfileService`, and `App\Controller\Api\V1\Auth\ProfileController`.
 
 ## Summary
@@ -11,7 +11,8 @@ Source of truth: `IProfileStyle` in `@tpfwb/shared`, `ProfileStyle.tsx`, `App\Se
 A complete self-service account page for the signed-in user. It shows account
 information and provides five actions: change display name, change timezone,
 change password, manage communication preferences (notifications/emails), and
-delete the account. Every label, description, button, success message, and error
+delete the account. The CMS also holds copy for an activity share switch
+(`activity_share_label`, `activity_share_description`). Every label, description, button, success message, and error
 message is CMS-managed and translatable, so the whole page can be localised
 without code.
 
@@ -97,6 +98,16 @@ does not request OS permission and does not delete the device push token). Saved
 through `PUT /auth/user/communication-preferences`
 (`ProfileService::updateCommunicationPreferences`).
 
+### Activity share
+
+`activity_share_label` (default English "Share my activity with the study team")
+and `activity_share_description` (default English "Which pages you open and how
+long you stay. You can change this at any time."). Both are translatable `text`
+fields linked to `profile`, seeded on `profile-sys-profile`. The preference is
+saved through `PUT /auth/user/activity-preference`
+(`ProfileService::setActivityChoice`). The layers that decide whether a switch is
+shown are in [activity-tracking.md](../../../developer/activity-tracking.md).
+
 ### Delete account
 
 `profile_delete_title`, `profile_delete_description`,
@@ -124,6 +135,7 @@ as confirmation.
 | `src/Service/Auth/ProfileService.php` | Name/timezone/password/communication-preferences/delete operations. |
 | `src/Controller/Api/V1/Auth/ProfileController.php` | Profile endpoints. |
 | `migrations/Version20260605083956.php` | Seeds the communication-preferences CMS fields/translations. |
+| `migrations/Version20261217075246.php` | Seeds `activity_share_label` and `activity_share_description` on `profile`. |
 | `tpfwb-frontend/.../styles/ProfileStyle.tsx` | Web renderer. |
 | `tpfwb-mobile/components/styles/auth/Profile.tsx` | Mobile CMS renderer (+ `CommunicationPreferences.tsx`). |
 

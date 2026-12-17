@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-10 (the client sample reads the text of an error from `message`, F515); 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
+Last verified: 2026-12-17 (`activity` on user data; `PUT /auth/user/activity-preference`; D321); 2026-12-10 (the client sample reads the text of an error from `message`, F515); 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -55,6 +55,28 @@ Set the user's timezone preference for date/time display.
 
 **Response:**
 Returns complete user data (same format as name update)
+
+### Update activity preference
+
+Record whether this participant shares activity with the study team. The user id comes from the token.
+
+**Endpoint:** `PUT /cms-api/v1/auth/user/activity-preference`
+
+**Authentication:** Required (JWT Bearer token)
+
+**Request Body:**
+[View JSON Schema](../../../config/schemas/api/v1/requests/auth/activity_preference.json)
+```json
+{
+  "share": true
+}
+```
+
+**Response:** `data` is the user-data `activity` object (same shape as `GET /auth/user-data` `activity`).
+
+**Errors:** `401` when not signed in; `409 activity_choice_fixed` when the instance personal choice is `none`; `400 request_invalid` for a malformed body.
+
+The layers that decide tracking are in [activity-tracking.md](../../developer/activity-tracking.md).
 
 **Validation Rules:**
 - `timezone_id`: the id of a `timezones` lookup row (IANA code such as `Europe/Zurich`); read the list from `GET /lookups`
@@ -181,12 +203,18 @@ Retrieve comprehensive information about the current user including roles, permi
     "timezone": { "id": 42, "code": "Europe/Zurich", "name": "Zurich", "description": "..." },
     "roles": [{ "id": 1, "name": "admin", "description": "...", "is_superuser": true }],
     "permissions": ["admin.access", "admin.page.read"],
-    "groups": [{ "id": 3, "name": "subject", "description": "..." }]
+    "groups": [{ "id": 3, "name": "subject", "description": "..." }],
+    "activity": {
+      "tracked": false,
+      "kinds": { "page_view": false, "click": false },
+      "choice": "opt_in",
+      "share": false
+    }
   }
 }
 ```
 
-`acl_stamp` is computed fresh on every call (not cached) and equals the `X-Acl-Stamp` header of the same reply; a client that sees a different stamp reloads its user data ([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)). Roles are found by `is_superuser`, never by name.
+`acl_stamp` is computed fresh on every call (not cached) and equals the `X-Acl-Stamp` header of the same reply; a client that sees a different stamp reloads its user data ([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)). `activity` is also computed after the cache: `tracked` follows the activity layers and is false while an administrator impersonates the caller; `share` is `null` only for a guest. Roles are found by `is_superuser`, never by name.
 
 ## Language Settings
 
