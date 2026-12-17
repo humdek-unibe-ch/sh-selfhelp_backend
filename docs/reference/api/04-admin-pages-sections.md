@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the samples of a page and a section are real answers; a field has `translatable`; a text is saved per real language, a property has no language and no `language_id: 1`; the five settings of a section are properties; no `global_fields`; `itemTexts` and `item_texts` carry the words of an option or a list column; `reused_values`; the section bundle is `tpfwb/section-bundle` 3.0; part 2: `itemTexts` carry `childId` for the text of a child item, a choice of a list control or a field of a data source entry, a word inside the JSON of a structured property answers `400 text_in_structure`, and a list style answers `400 invalid_list_config` first); 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
+Last verified: 2026-12-17 (sixth section setting `track_clicks`; D321); 2026-12-16 (`GET /admin/pages/{page_id}/settings-history`, journal kind `settings_page`, D319; saving `data_config` runs `DataConfigValidator`; a string filter, a missing limit or sort, and a limit outside 1 to 1000 are refused, D304, D322); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the samples of a page and a section are real answers; a field has `translatable`; a text is saved per real language, a property has no language and no `language_id: 1`; the five settings of a section are properties; no `global_fields`; `itemTexts` and `item_texts` carry the words of an option or a list column; `reused_values`; the section bundle is `tpfwb/section-bundle` 3.0; part 2: `itemTexts` carry `childId` for the text of a child item, a choice of a list control or a field of a data source entry, a word inside the JSON of a structured property answers `400 text_in_structure`, and a list style answers `400 invalid_list_config` first); 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -375,6 +375,20 @@ change (revision journal kind `page_access`, see [record history](../../develope
 **Response:** `{ "items": [...], "total": 3, "page": 1, "page_size": 20, "current_version": 3 }`. An item carries
 `version`, `created_at`, `operation`, `source`, `actor_kind`, `actor` (`id`, `name`), `impersonated_by`, `job_id`,
 `changed_fields` and `is_checkpoint`; newest first. The history of a page nobody has changed yet is empty.
+
+**Permissions:** `admin.page.read`
+
+### Settings page history
+
+The fields of a page of kind `settings`.
+
+**Endpoint:** `GET /cms-api/v1/admin/pages/{page_id}/settings-history`
+
+**Authentication:** Required (JWT Bearer token)
+
+**Query Parameters:** `page` (default 1) and `page_size` (default 20)
+
+**Response:** `{ "items": [...], "total": 3, "page": 1, "page_size": 20, "current_version": 3 }`, newest first, kind `settings_page`. A missing page or a page that is not a settings page is `404`.
 
 **Permissions:** `admin.page.read`
 
@@ -891,6 +905,10 @@ is optional.
 - `propertyFields` are the **properties** (`translatable: false`): one `value` for everybody, no language. The five
   settings (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are saved here like any other property; an empty or
   switched-off value (`""`, `"0"`) removes the stored value, so the page payload shows `null` for it (`debug` shows `0`).
+  A `data_config` is a JSON list of structured entries (`DataConfigValidator`): a string `filter` is
+  `400 data_config_filter_text` (`meta.path` `[<index>].filter`); `retrieve` `all`, `all_as_array` or `JSON` without a
+  `limit` is `400 data_config_limit_required`, without a `sort` `400 data_config_sort_required`; `limit` outside 1 to 1000
+  is `400 data_config_limit`. The shape is in [form-lists.md](../../developer/form-lists.md#structured-data_config-any-section).
 - `itemTexts` are the **words of the items** of a structured property (see [Get Single Section](#get-single-section)), written
   after the property is stored: `fieldId` of the structured field, `itemId` (the option's `value` or the column's
   `field`), `childId` (only for the text of a child item: the choice of a list control, the field of a data source
@@ -950,7 +968,7 @@ Export all sections from a page for backup or migration.
 
 **Response:** `data.sectionsData` is a **section bundle**: `{ "format": "tpfwb/section-bundle", "version": "3.0", "exported_at", "core_version", "sections": [ ... ] }`.
 A section node is `{ section_name, style_name, properties?, texts?, children? }`: `properties` is field name => value (the
-five settings included, a JSON value decoded) and `texts` is text key => locale => text (`options.a` => `de-CH` =>
+six settings included, a JSON value decoded) and `texts` is text key => locale => text (`options.a` => `de-CH` =>
 `Alpha`). The shape, the portable references and the refusals are in
 [section-export-import.md](../../developer/section-export-import.md). A real bundle of a reusable block with a select:
 
@@ -1034,7 +1052,7 @@ bundle is judged before anything is written; a bundle that is refused creates no
 | `400 bundle_format` | the bundle is of another kind (a page bundle) or a bare `{ "sections": [...] }` without `format` |
 | `400 bundle_version` | the version is not `3.0` (`data` has `expected` and `received`) |
 | `400 bundle_reference` | a `@section:` or `@table:` reference that no one can resolve |
-| `422` with `data.errors[]` `{ path, code, message }` | a node member that the format does not know (`unknown_key`), an unknown style, a field that the style does not have |
+| `422` with `data.errors[]` `{ path, code, message }` | a node member that the format does not know (`unknown_key`), an unknown style, a field that the style does not have, or a `data_config` that `DataConfigValidator` refuses (every problem of the entry is listed, for example `data_config_filter_text`) |
 **Permissions:** `admin.page.export`
 
 ### Import Sections to Section
