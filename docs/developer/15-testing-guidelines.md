@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-08 (the class that executes a scheduled job is `ScheduledJobExecutor` after the split of `JobSchedulerService`).
+Last verified: 2026-12-17 (split runs, group `alone`); 2026-12-16 (tests freeze time with `ClockSensitiveTrait` / `MockClock`; ClockMock is gone, D320).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > Canonical policy lives in `AGENTS.md` → **Testing Rules** (the 34 canonical rules + backend-specific additions). This document is the *implementation guide*: what exists today, how to run it, and how to copy the reference patterns. It describes the **implemented state**, not aspirations.
@@ -87,6 +87,25 @@ composer test:coverage   # HTML coverage to build/coverage/html (needs Xdebug/PC
 
 `composer test:check-data` runs `scripts/check-test-data-prefix.php`: a fast static guard that fails the build if a non-legacy test invents non-QA business data (`'keyword'/'url'/'generated_id'` literals not `qa`-prefixed), logs in with a placeholder email (`@example.com` / `@example.org` / `@test.com`), or hardcodes a weak password. It is a **ratchet**: pre-existing offenders live in `LEGACY_ALLOWLIST` (warnings, not failures) and the list only ever shrinks. **The `LEGACY_ALLOWLIST` is now empty — every former offender (including `MailTemplateServiceTest` and `InterpolationServiceTest`) was migrated to the QA personas, so the guard reports 0 violations and 0 legacy warnings.** Do **not** reintroduce placeholder emails or non-QA business data — use `QaBaselineFixture::QA_*_EMAIL` / the `qa`/`qa_`/`qa-` prefix instead; a new offender fails the build immediately (there is nothing left to grandfather). Run `composer test:check-data -- --all` to see every offender including any (currently none) grandfathered legacy ones.
 
+### Split runs
+
+In the TPF Workbench workspace (this repository next to `concepts/`), run more than a few test classes side by side, from the workspace root:
+
+```bash
+python concepts/tools/split-tests.py                       # what backend-tests runs in CI, about 5 minutes
+python concepts/tools/split-tests.py tests/Service/CMS     # files or folders
+python concepts/tools/split-tests.py --suite Unit
+python concepts/tools/split-tests.py tests/Controller --filter Asset
+```
+
+It gives each of 12 processes a copy of this repository (`.shards/split-<n>`), a copy of one seeded database on `ci_mysql` (port 3320) and a Redis database on `split_redis` (port 6381), both from `docker-compose.migration.yml`. Every piece of about 15 seconds starts with a fresh database, an empty Redis database and an empty `var`, so the order of the tests differs from a run in one process and changes with the measured times. Therefore:
+
+- a test cleans up what outlives its transaction: files, committed rows, and static values such as `Request::setTrustedHosts()`;
+- a test that measures time carries `#[Group('alone')]` and runs at the end with nothing beside it;
+- one test method is never split, so a long one is cut into several methods. `ActionSchedulingInvariantTest` plays its 200 random setups in ten methods of 20, and each names the cases its share must reach.
+
+The migration round trips (group `migration`) run with `python concepts/tools/migration-shards.py`.
+
 ## Local setup
 
 ```bash
@@ -99,8 +118,8 @@ php bin/console lexik:jwt:generate-keypair --skip-if-exists
 
 # 3. Seed and run
 composer test:reset-db
-composer test:changed     # while working
-composer test:release     # before pushing
+php bin/phpunit tests/path/to/Test.php   # while working
+python ../concepts/tools/split-tests.py  # everything, side by side, before pushing
 ```
 
 `docker-compose.test.yml` defines health checks for MySQL/Redis/Mercure so CI (and `--wait`) block until they are ready — never `sleep`.
@@ -341,45 +360,34 @@ Implemented state:
   - Backend: `composer test:coverage` → HTML report under `build/coverage/html` (needs Xdebug/PCOV). No threshold is enforced.
   - Frontend: `npm run test:coverage` (`vitest run --coverage`) → istanbul provider (text-summary + html + lcov), **no `thresholds` block**, so the run never fails on a coverage number. (Istanbul, not v8, for the same Windows double-count reason as shared.)
 
-### Deterministic time (ClockMock)
+### Deterministic time (`ClockSensitiveTrait` / `MockClock`)
 
-`phpunit.dist.xml` registers the Symfony PHPUnit bridge clock mock for the
-namespaces that use unqualified `time()` / `date()` (`clock-mock-namespaces`:
-`App`, `App\Security`, `App\Service\Sync`, `App\Service\CMS\Admin`,
-`App\Service\CMS\Frontend`, `App\Service\Core`, `App\Service\Auth`). The bridge
-registers each listed namespace only (not recursively), so a class that moves
-to another namespace loses the frozen clock until that namespace is listed
-(`JWTService` moved from `App\Service\Auth` to `App\Security`). Scope,
-verified empirically:
+Production code reads system time from the injected `Psr\Clock\ClockInterface`
+(Symfony `clock` service). Tests freeze that clock:
 
-- **It intercepts** the *unqualified* time functions (`time()`, `microtime()`,
-  `date()`, `sleep()`, …) called inside `App\…` classes. Freeze with
-  `ClockMock::withClockMock($timestamp)` (tag the test `#[Group('time-sensitive')]`).
-- **It does NOT intercept** *fully-qualified* `new \DateTimeImmutable('now')` /
-  `new \DateTime('now')`. Namespace shadowing can only redirect unqualified
-  calls, and these constructors read the system clock directly. A probe freezing
-  the clock to 2030 showed `time()` returned the frozen value while
-  `new \DateTimeImmutable('now')` returned the real wall-clock time.
+- A kernel or HTTP test uses `Symfony\Component\Clock\Test\ClockSensitiveTrait`
+  and `static::mockTime('<moment>')`. The service `clock` follows the global
+  clock, so `ClockInterface` and `UserClock` see the frozen time. Move time with
+  `static::mockTime()->sleep(<seconds>)` on the `MockClock` that `mockTime()`
+  returns. A PHP `sleep()` does not move the mocked clock.
+- A unit test that builds the class itself passes `new MockClock('<moment>')`
+  into the constructor that takes `ClockInterface`.
 
-Consequence for this codebase:
+Tag a time-sensitive test `#[Group('time-sensitive')]`. `ClockMock` and
+`clock-mock-namespaces` in `phpunit.dist.xml` are gone. `dns-mock-namespaces`
+stays for DNS.
 
-- The one place ClockMock earns its keep today is the **impersonation-token
-  expiry** math (`JWTService::createImpersonationToken` → `exp = time() + ttl`,
-  unqualified `time()`). It is pinned deterministically by
-  `tests/Service/Auth/JWTServiceTest::testImpersonationTokenExpiryIsFrozenNowPlusConfiguredTtl`.
-- The bulk of now-relative business logic — action scheduling / reminders /
-  repeaters (`ActionScheduleCalculatorService`) and refresh-token expiry — uses
-  fully-qualified `\DateTimeImmutable('now')`, which ClockMock cannot freeze, and
-  the real "due" selection is a DB-side `date_to_be_executed <= NOW()` comparison
-  (MySQL `NOW()`, which a PHP clock mock cannot affect regardless). That behavior
-  is instead covered **deterministically by data-backdating** — e.g.
-  `tests/Golden/FormActionJobChainTest` back-dates `date_to_be_executed` and runs
-  the due-execution path. This is more production-faithful than mocking PHP time.
-- ClockMock stays configured for future use: when now-relative logic is added via
-  the Symfony Clock component (`ClockInterface` + `MockClock`) or unqualified time
-  functions, prefer injecting `MockClock` (or freezing ClockMock) over asserting
-  with a tolerance window. Do **not** refactor working `\DateTimeImmutable('now')`
-  call sites solely to make them ClockMock-testable.
+The impersonation-token expiry (`JWTService::createImpersonationToken`:
+`exp` is the clock timestamp plus `jwt_impersonation_token_ttl`) is pinned by
+`tests/Service/Auth/JWTServiceTest::testImpersonationTokenExpiryIsFrozenNowPlusConfiguredTtl`.
+
+Due-job selection still uses a database comparison. A test that needs a job
+due can back-date `date_to_be_executed` (for example
+`tests/Golden/FormActionJobChainTest`) or freeze the clock and plan with that
+instant. Prefer a frozen clock over a tolerance window.
+
+`ClockGuardTest` fails when `src/` reads time except through the clock
+([32-architecture-layers.md](32-architecture-layers.md#time)).
 
 ## Troubleshooting & slow tests
 

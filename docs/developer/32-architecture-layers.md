@@ -8,8 +8,8 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-10 (`RequestContext::requestedLanguageId()`, `RequestLanguage`, message keys resolved only in `ApiResponseFormatter`, task `2026-12-04-text-store` part 3); 2026-12-09 (the baseline is empty: the two field translation repositories are gone with the text store (F575)); 2026-12-08 (state after task `2026-12-08-architecture-cleanup`: baseline of two entries, class sizes).
-Source of truth: `deptrac.yaml`, `deptrac.baseline.yaml`, `src/Http/RequestContext.php`, `src/Service/Text/RequestLanguage.php`, `src/Http/FileResponse.php`, `src/Service/CMS/DeliveredFile.php`, and `composer deptrac` in this repository.
+Last verified: 2026-12-16 (section Time: system time from `ClockInterface`, a person's time from `UserClock`, guard `ClockGuardTest`, D320); 2026-12-10 (`RequestContext::requestedLanguageId()`, `RequestLanguage`, message keys resolved only in `ApiResponseFormatter`, task `2026-12-04-text-store` part 3); 2026-12-09 (the baseline is empty: the two field translation repositories are gone with the text store (F575)); 2026-12-08 (state after task `2026-12-08-architecture-cleanup`: baseline of two entries, class sizes).
+Source of truth: `deptrac.yaml`, `deptrac.baseline.yaml`, `src/Http/RequestContext.php`, `src/Service/Text/RequestLanguage.php`, `src/Http/FileResponse.php`, `src/Service/CMS/DeliveredFile.php`, `src/Service/Core/UserClock.php`, `tests/Unit/Architecture/ClockGuardTest.php`, and `composer deptrac` in this repository.
 
 Deptrac enforces the backend layer rules of `concepts/rules.md` **1.4b**.
 It runs in the same CI job as PHPStan (`core-backend-check`) and fails on
@@ -86,6 +86,37 @@ Other facts a service used to get from the framework are injected values:
 Symfony version (`#[Autowire('%tpfwb.symfony_version%')]`, parameter in
 `config/services.yaml`), and `LanguageService` throws `ServiceException`
 (code = HTTP status) where it used to build a response.
+
+## Time
+
+A class in `src/` does not read the clock itself: no `time()`, no `microtime()`,
+no `date()` or `gmdate()` without a timestamp, no `new DateTime()` /
+`new DateTimeImmutable()` meaning "now", no relative `strtotime()`.
+`ClockGuardTest` (`tests/Unit/Architecture/ClockGuardTest.php`) fails on those
+reads. Its allowlist is empty.
+
+System time comes from the injected `Psr\Clock\ClockInterface` (the Symfony
+`clock` service). FrameworkBundle registers it. A service that stamps a moment
+for the platform reads `$this->clock->now()`.
+
+A decision about one person comes from `App\Service\Core\UserClock`. It is
+built on the same clock: `realNow()` is UTC from `ClockInterface::now()`, and
+`now($userId)` adds a test participant's `test_clock_offset_seconds`. Planning
+dates, the scheduler wake, conditions and page `valid_until`, reminder windows
+and days since last login use that person's time. Moments stored for caches
+and `valid_until` are real UTC: a viewer-time moment is noted as
+`moment − offsetSeconds`.
+
+An entity never reads the clock. A constructor or method that stamps a time
+takes `\DateTimeImmutable $now` (or the named instant). The caller passes
+`$this->clock->now()`, or the person's time where the decision is about that
+person. A repository never reads the clock: a query that needs "now" takes
+`\DateTimeImmutable $now`.
+
+A duration is `hrtime(true)` in nanoseconds, divided by 1 000 000 for
+milliseconds. Tests freeze the clock as
+[15-testing-guidelines.md](15-testing-guidelines.md#deterministic-time-clocksensitivetrait--mockclock)
+describes.
 
 ## A file to send
 
