@@ -20,6 +20,9 @@ use App\Entity\ScheduledJobRecipient;
 use App\Entity\Transaction;
 use App\Entity\User;
 use App\Entity\UserNavigationState;
+use App\Service\ACL\ACLService;
+use App\Service\Core\PublicId;
+use App\Tests\Support\Factories\PageSectionFactory;
 use App\Plugin\Event\UserDataCleanupEvent;
 use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
@@ -32,6 +35,7 @@ use App\Service\CMS\DataRevision\DataRevisionErasureService;
 use App\Service\Core\ScheduledJobEraser;
 use App\Service\Core\UserDataCleanerService;
 use App\Service\Core\UserDataRemoval;
+use App\Service\Push\DeviceService;
 use App\Service\Membership\MembershipRecorder;
 use App\Service\Revision\Kind\MembershipRevisionAdapter;
 use App\Service\Revision\RevisionJournal;
@@ -76,6 +80,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->tables = new DataTableFactory($this->em, $this->service(DataService::class));
         $this->jobs = new ScheduledJobFactory($this->em);
@@ -93,7 +98,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         // The target was also sent something on a job owned by the control user.
         $controlJob = $this->em->getRepository(ScheduledJob::class)->findOneBy(['user' => $control]);
         self::assertInstanceOf(ScheduledJob::class, $controlJob);
-        $recipient = new ScheduledJobRecipient();
+        $recipient = new ScheduledJobRecipient(new \DateTimeImmutable('now'));
         $recipient->setScheduledJob($controlJob);
         $recipient->setUser($target);
         $recipient->setRecipientEmail((string) $target->getEmail());
@@ -169,7 +174,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
                 fn () => $this->users->addToGroup($user, $group),
             );
             // The last page the user visited (F137).
-            $state = (new UserNavigationState())
+            $state = (new UserNavigationState(new \DateTimeImmutable('now')))
                 ->setUser($user)
                 ->setPlatform($platform)
                 ->setPage($page)
@@ -193,6 +198,69 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         self::assertSame(1, $this->navigationStates($controlId), 'Another user keeps their last page ...');
         self::assertSame(1, $this->membershipRevisions($controlId), '... and their membership history.');
         self::assertInstanceOf(User::class, $this->em->getRepository(User::class)->find($targetId), 'The account itself stays.');
+    }
+
+    public function testDevicesAreRemoved(): void
+    {
+        $user = $this->users->createUser('qa.cleaner.devices@tpfwb.test', 'qa_cleaner_devices');
+        $userId = (int) $user->getId();
+        $deviceService = $this->service(DeviceService::class);
+        $deviceService->register($userId, 'qa-cleaner-dev-1', 'android', 'qa.app.cleaner', null, null, null);
+        $deviceService->register($userId, 'qa-cleaner-dev-2', 'ios', 'qa.app.cleaner', null, null, null);
+        self::assertCount(2, $deviceService->devicesOf($userId));
+
+        $result = $this->cleaner->removeData($userId);
+
+        self::assertSame(2, $result->removed['devices'] ?? null);
+        self::assertSame([], $deviceService->devicesOf($userId));
+    }
+
+    public function testActivityEventsAreRemoved(): void
+    {
+        $user = $this->users->createUser('qa.cleaner.activity@tpfwb.test', 'qa_cleaner_activity');
+        $userId = (int) $user->getId();
+        $pages = new PageSectionFactory(
+            $this->em,
+            $this->service(ACLService::class),
+            $this->service(LookupService::class),
+            $this->service(CacheService::class),
+        );
+        $page = $pages->createPage('qa_cleaner_activity_page', true);
+        $this->insertActivityEvent($userId, $page);
+        self::assertSame(1, $this->coerceInt($this->em->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM activity_events WHERE id_users = :id',
+            ['id' => $userId],
+        )));
+
+        $result = $this->cleaner->removeData($userId);
+
+        self::assertSame(1, $result->removed['activity_events'] ?? null);
+        self::assertSame(0, $this->coerceInt($this->em->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM activity_events WHERE id_users = :id',
+            ['id' => $userId],
+        )));
+    }
+
+    private function insertActivityEvent(int $userId, Page $page): void
+    {
+        $now = '2027-03-01 12:00:00.000';
+        $this->em->getConnection()->insert('activity_events', [
+            'id_users' => $userId,
+            'client_event_id' => PublicId::generate(),
+            'session_id' => PublicId::generate(),
+            'kind' => 'page_view',
+            'client_type' => 'web',
+            'client_version' => null,
+            'id_pages' => (int) $page->getId(),
+            'page_ref' => 'page:' . (int) $page->getId() . '@v1',
+            'id_sections' => null,
+            'started_at' => $now,
+            'ended_at' => $now,
+            'visible_ms' => 1000,
+            'is_test' => 0,
+            'id_scheduled_jobs' => null,
+            'created_at' => $now,
+        ]);
     }
 
     public function testRequestLogRowsOfAUserAreFoundThroughAnIndex(): void
@@ -333,6 +401,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
             $this->service(DeletedMarker::class),
             $this->service(RevisionJournal::class),
             $this->service(MembershipRevisionAdapter::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         $removal = $cleaner->removeData($targetId);
@@ -454,7 +523,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         $this->tables->addRow(self::TABLE, ['qa_field' => 'qa_cleaner_value_' . $userId], $userId);
         $this->jobs->createDueQueuedEmailJob($user, 'qa_cleaner_job_' . $userId);
 
-        $log = new ApiRequestLog();
+        $log = new ApiRequestLog(new \DateTimeImmutable('now'));
         $log->setPath('/cms-api/v1/qa/cleaner')
             ->setMethod('GET')
             ->setStatusCode(200)
@@ -464,7 +533,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
             ->setDurationMs(1);
         $this->em->persist($log);
 
-        $transaction = new Transaction();
+        $transaction = new Transaction(new \DateTimeImmutable('now'));
         $transaction->setUser($user);
         $transaction->setTransactionLog('qa_cleaner_log_' . $userId);
         $this->em->persist($transaction);
@@ -476,7 +545,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         self::assertNotNull($resourceType);
         self::assertNotNull($action);
         self::assertNotNull($result);
-        $audit = new DataAccessAudit();
+        $audit = new DataAccessAudit(new \DateTimeImmutable('now'));
         $audit->setUser($user);
         $audit->setResourceType($resourceType);
         $audit->setResourceId(1);

@@ -18,6 +18,7 @@ use App\Service\CMS\FormFileUploadService;
 use App\Service\Revision\Kind\MembershipRevisionAdapter;
 use App\Service\Revision\RevisionJournal;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -42,8 +43,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  *    cells and its whole revision history (including what other people edited on
  *    those records) and the files that history kept, the user's own membership
  *    history (which groups they were in, when, through which door; F294), their
- *    navigation state (the last page they visited; F137), the user's API request
- *    log rows, and the form files they uploaded.
+     *    navigation state (the last page they visited; F137), their devices,
+     *    their activity events, the user's API request log rows, and the form files they uploaded.
  *  - Detached, not removed: the user as author of history on records somebody else
  *    owns, and as the person behind a deletion marker. That content belongs to the
  *    other person's record; only the name goes.
@@ -74,6 +75,7 @@ final class UserDataCleanerService
         private readonly DeletedMarker $deletedMarker,
         private readonly RevisionJournal $journal,
         private readonly MembershipRevisionAdapter $membershipAdapter,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -132,7 +134,7 @@ final class UserDataCleanerService
         // coordinator's mail quoting the user's score. The fact that they existed stays (recipient, type, status,
         // dates, action version, position); their texts, values, attachments and record reference go, and a queued
         // one is cancelled (C20, F357). Before the records go: the job's reference to its record is RESTRICT.
-        $redaction = $this->scheduledJobs->redactAboutPerson($userId, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $redaction = $this->scheduledJobs->redactAboutPerson($userId, \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $removed['scheduled_jobs_redacted'] = $redaction['redacted'];
         $removed['scheduled_jobs_cancelled'] = $redaction['cancelled'];
 
@@ -184,6 +186,20 @@ final class UserDataCleanerService
         // ON DELETE CASCADE of the row would never fire.
         $removed['user_navigation_state'] = $this->affected(
             'DELETE FROM App\Entity\UserNavigationState s WHERE s.user = :userId',
+            $userId
+        );
+
+        // Devices hold a push token of the person. The clean-up keeps the account, so the
+        // ON DELETE CASCADE of the row would never fire (D305, D315).
+        $removed['devices'] = $this->affected(
+            'DELETE FROM App\Entity\Device d WHERE IDENTITY(d.user) = :userId',
+            $userId
+        );
+
+        // Activity events are the person's research trail. The clean-up keeps the
+        // account, so the ON DELETE CASCADE of the row would never fire (D321).
+        $removed['activity_events'] = $this->affected(
+            'DELETE FROM App\Entity\ActivityEvent e WHERE IDENTITY(e.user) = :userId',
             $userId
         );
 
