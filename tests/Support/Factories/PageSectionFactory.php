@@ -333,7 +333,7 @@ final class PageSectionFactory
         $pageProperties = $this->em->getRepository(PageProperty::class);
 
         return $this->fieldValues = new FieldValueStore(
-            new TextStore($texts),
+            new TextStore($texts, new \Symfony\Component\Clock\NativeClock()),
             new PropertyStore($sectionProperties, $pageProperties),
             $this->structures(),
         );

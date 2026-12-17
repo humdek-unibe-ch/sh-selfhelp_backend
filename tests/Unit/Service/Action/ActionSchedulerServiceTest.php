@@ -681,7 +681,7 @@ final class ActionSchedulerServiceTest extends TestCase
                 $this->liveLanguagesStub($cmsPreferences),
             ),
             $cmsPreferences,
-            new UserClock($entityManager),
+            new UserClock($entityManager, new \Symfony\Component\Clock\NativeClock()),
             $entityManager,
         );
     }

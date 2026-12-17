@@ -26,7 +26,7 @@ use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /**
  * The scheduler's invariants over random setups and histories (step 23, P3-A20).
@@ -47,17 +47,19 @@ use Symfony\Bridge\PhpUnit\ClockMock;
  *    writes nothing;
  *  - a paused action plans nothing.
  *
- * The whole history is played twice in two sets of tables and users; the two runs must give the same jobs and trigger logs.
+ * Every history is played twice in two sets of tables and users; the two runs must give the same jobs and trigger logs.
  * The clock is frozen, so every date compares exactly.
  */
 #[Group('time-sensitive')]
 #[Group('golden')]
 final class ActionSchedulingInvariantTest extends QaKernelTestCase
 {
+    use ClockSensitiveTrait;
     use InteractsWithActionPlanning;
 
     private const SEED = 20261128;
     private const SETUPS = 200;
+    private const SHARE_SIZE = 20;
     private const ZONES = ['Europe/Zurich', 'America/New_York', 'Asia/Tokyo', 'Europe/London'];
     private const FROZEN = '2026-12-01 08:00:00 UTC';
     private const STEPS = ['save', 'save', 'edit', 'edit', 'edit', 'edit', 'pause', 'pause', 'resume', 'resume', 'timezone', 'delete_record', 'skip', 'skip', 'wait', 'tick', 'tick', 'tick', 'stop', 'stop'];
@@ -84,6 +86,23 @@ final class ActionSchedulingInvariantTest extends QaKernelTestCase
         'test_assignment' => 'a test participant draws from the test sequence',
     ];
 
+    /**
+     * The setups are played in shares of {@see self::SHARE_SIZE}, one test each, so that they can run side by side (all 200 in
+     * one test take five minutes). Each share names the cases its histories must reach; together they name every case.
+     */
+    private const SHARES = [
+        0 => ['arm_lock_asked', 'arm_change_confirmed', 'queued_decision_asked'],
+        1 => ['apply_text_refused', 'overdue_asked'],
+        2 => ['queued_cancelled', 'test_assignment'],
+        3 => ['copy_rekeyed'],
+        4 => ['timezone_moved', 'text_applied'],
+        5 => ['paused_save'],
+        6 => ['queued_decision_asked'],
+        7 => ['text_applied'],
+        8 => ['stop_fired', 'job_ran'],
+        9 => ['record_deleted'],
+    ];
+
     /** @var array<string, int> how often each case of {@see self::COVERED} was reached */
     private array $coverage = [];
 
@@ -100,47 +119,99 @@ final class ActionSchedulingInvariantTest extends QaKernelTestCase
     private function freeze(int $timestamp): void
     {
         $this->now = $timestamp;
-        ClockMock::withClockMock($timestamp);
+        static::mockTime('@' . $timestamp);
     }
 
-    protected function tearDown(): void
+    public function testEveryCaseBelongsToAShare(): void
     {
-        ClockMock::withClockMock(false);
-        parent::tearDown();
+        self::assertEqualsCanonicalizing(array_keys(self::COVERED), array_values(array_unique(array_merge(...self::SHARES))));
+        self::assertSame(self::SETUPS, count(self::SHARES) * self::SHARE_SIZE);
     }
 
-    public function testTheSchedulerKeepsItsInvariantsOverRandomSetupsAndHistories(): void
+    public function testSetups000To019KeepTheInvariants(): void
     {
-        $first = $this->play('a');
+        $this->playShare(0);
+    }
+
+    public function testSetups020To039KeepTheInvariants(): void
+    {
+        $this->playShare(1);
+    }
+
+    public function testSetups040To059KeepTheInvariants(): void
+    {
+        $this->playShare(2);
+    }
+
+    public function testSetups060To079KeepTheInvariants(): void
+    {
+        $this->playShare(3);
+    }
+
+    public function testSetups080To099KeepTheInvariants(): void
+    {
+        $this->playShare(4);
+    }
+
+    public function testSetups100To119KeepTheInvariants(): void
+    {
+        $this->playShare(5);
+    }
+
+    public function testSetups120To139KeepTheInvariants(): void
+    {
+        $this->playShare(6);
+    }
+
+    public function testSetups140To159KeepTheInvariants(): void
+    {
+        $this->playShare(7);
+    }
+
+    public function testSetups160To179KeepTheInvariants(): void
+    {
+        $this->playShare(8);
+    }
+
+    public function testSetups180To199KeepTheInvariants(): void
+    {
+        $this->playShare(9);
+    }
+
+    /** Play one share of the setups twice, compare the two runs, and check that it reached its cases. */
+    private function playShare(int $share): void
+    {
+        $from = $share * self::SHARE_SIZE;
+        $first = $this->play('a', $from);
         $reached = $this->coverage;
-        $second = $this->play('b');
+        $second = $this->play('b', $from);
 
-        self::assertCount(self::SETUPS, $first);
+        self::assertCount(self::SHARE_SIZE, $first);
         foreach ($first as $index => $history) {
             self::assertSame($history, $second[$index], 'The same input history gives the same jobs and trigger logs (setup ' . $index . ').');
         }
 
         // The seed is fixed, so what the histories reach is fixed too: a run that never met a case proves nothing about it.
         $missing = [];
-        foreach (self::COVERED as $case => $explanation) {
+        foreach (self::SHARES[$share] as $case) {
             if (($reached[$case] ?? 0) === 0) {
-                $missing[] = $case . ' (' . $explanation . ')';
+                $missing[] = $case . ' (' . self::COVERED[$case] . ')';
             }
         }
-        self::assertSame([], $missing, 'Every case was reached by at least one history; reached: ' . var_export($reached, true));
+        self::assertSame([], $missing, 'The share reached every case it stands for; reached: ' . var_export($reached, true));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
     // The history
     // ---------------------------------------------------------------------------------------------------------------
 
-    /** @return list<string> one canonical account of every setup */
-    private function play(string $run): array
+    /** @return array<int, string> one canonical account of every setup of the share that starts at `$from` */
+    private function play(string $run, int $from): array
     {
         $pool = $this->pool($run);
         $histories = [];
-        for ($i = 0; $i < self::SETUPS; ++$i) {
-            $histories[] = $this->playSetup($run, $i, $pool);
+        for ($i = $from; $i < $from + self::SHARE_SIZE; ++$i) {
+            $histories[$i] = $this->playSetup($run, $i, $pool);
         }
 
         return $histories;

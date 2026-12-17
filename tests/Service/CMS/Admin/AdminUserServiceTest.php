@@ -416,7 +416,7 @@ class AdminUserServiceTest extends QaKernelTestCase
      */
     private function seedDataRowFor(int $userId): int
     {
-        $dataTable = new \App\Entity\DataTable();
+        $dataTable = new \App\Entity\DataTable(new \DateTimeImmutable('now'));
         $dataTable->setName('qa_clean_' . uniqid('', false));
         $this->em->persist($dataTable);
 
@@ -425,7 +425,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $dataCol->setDataTable($dataTable);
         $this->em->persist($dataCol);
 
-        $dataRow = new \App\Entity\DataRow();
+        $dataRow = new \App\Entity\DataRow(new \DateTimeImmutable('now'), \App\Service\Core\PublicId::generate());
         $dataRow->setDataTable($dataTable);
         $dataRow->setOwner($this->em->getReference(\App\Entity\User::class, $userId));
         $this->em->persist($dataRow);
@@ -471,7 +471,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         // the admin Users list counts as its "Activity" column
         // (User::$transactions, mappedBy 'user').
         foreach (['qa_clean_activity_1', 'qa_clean_activity_2'] as $verbalLog) {
-            $transaction = new \App\Entity\Transaction();
+            $transaction = new \App\Entity\Transaction(new \DateTimeImmutable('now'));
             $transaction->setUser($user);
             $transaction->setTransactionLog($verbalLog);
             $this->em->persist($transaction);

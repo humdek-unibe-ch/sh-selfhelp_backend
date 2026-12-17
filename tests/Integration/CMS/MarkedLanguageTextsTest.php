@@ -193,7 +193,7 @@ final class MarkedLanguageTextsTest extends QaKernelTestCase
         );
         self::assertInstanceOf(Lookup::class, $type);
 
-        $asset = (new Asset())
+        $asset = (new Asset(new \DateTimeImmutable('now')))
             ->setUuid(sprintf('00000000-0000-4000-8000-%012d', random_int(1, 999999)))
             ->setAssetType($type)
             ->setName('qa_dbf_marked_alt.png')

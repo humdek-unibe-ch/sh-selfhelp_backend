@@ -154,7 +154,7 @@ final class QaPlatformPluginFixture
     ): Plugin {
         $data = self::manifestData();
 
-        $plugin = new Plugin(self::PLUGIN_ID, 'QA platform plugin', '1.0.0', '0.2.0');
+        $plugin = new Plugin(self::PLUGIN_ID, 'QA platform plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $plugin->setEnabled($enabled);
         $plugin->setManifestJson($data);
         $em->persist($plugin);

@@ -103,7 +103,7 @@ final class PluginRunOperationCommandTest extends TestCase
     {
         // The orchestrator's own catch may have already finished the operation.
         // run-operation must NOT overwrite a terminal status with `failed`.
-        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL);
+        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL, new \DateTimeImmutable('now'));
         $operation->setStatus(PluginOperation::STATUS_SUCCEEDED);
         $operation->setSnapshotsJson([]); // no manifest → command still can't finalize
 
@@ -119,7 +119,7 @@ final class PluginRunOperationCommandTest extends TestCase
 
     private function runningOperation(string $type): PluginOperation
     {
-        $operation = new PluginOperation('qa-plugin', $type);
+        $operation = new PluginOperation('qa-plugin', $type, new \DateTimeImmutable('now'));
         $operation->setStatus(PluginOperation::STATUS_RUNNING);
         $operation->setSnapshotsJson([]); // empty → no manifest payload
 
@@ -159,6 +159,7 @@ final class PluginRunOperationCommandTest extends TestCase
             (new \ReflectionClass(TransactionService::class))->newInstanceWithoutConstructor(),
             $events,
             $this->createStub(Connection::class),
+            new \Symfony\Component\Clock\NativeClock(),
             new NullLogger(),
         );
     }

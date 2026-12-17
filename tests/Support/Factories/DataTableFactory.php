@@ -47,7 +47,7 @@ final class DataTableFactory
             return $existing;
         }
 
-        $table = new DataTable();
+        $table = new DataTable(new \DateTimeImmutable('now'));
         $table->setName($name);
         $table->setDisplayName('QA data table');
         $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));

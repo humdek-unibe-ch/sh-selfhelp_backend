@@ -263,7 +263,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         self::assertInstanceOf(Lookup::class, $type);
 
         $uuid = $storage->generateUuid();
-        $asset = new Asset();
+        $asset = new Asset(new \DateTimeImmutable('now'));
         $asset->setUuid($uuid);
         $asset->setAssetType($type);
         $asset->setName($name);

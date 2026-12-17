@@ -23,7 +23,7 @@ use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
@@ -37,13 +37,9 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[PhpUnitGroup('time-sensitive')]
 final class ActionTriggersTest extends QaKernelTestCase
 {
+    use ClockSensitiveTrait;
     use InteractsWithActionPlanning;
 
-    protected function tearDown(): void
-    {
-        ClockMock::withClockMock(false);
-        parent::tearDown();
-    }
 
     private function group(string $name): Group
     {
@@ -52,7 +48,7 @@ final class ActionTriggersTest extends QaKernelTestCase
 
     private function users(): UserFactory
     {
-        return new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        return new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
     }
 
     /**
@@ -203,7 +199,7 @@ final class ActionTriggersTest extends QaKernelTestCase
     public function testAnInactiveParticipantTriggersOncePerPeriodOfInactivity(): void
     {
         $frozen = (new \DateTimeImmutable('2027-03-01 10:00:00', new \DateTimeZone('UTC')))->getTimestamp();
-        ClockMock::withClockMock($frozen);
+        static::mockTime('@' . $frozen);
 
         $group = $this->group('qa_trg_inactive_group');
         $user = $this->participant('trg.inactive', [$group]);
@@ -224,16 +220,16 @@ final class ActionTriggersTest extends QaKernelTestCase
         self::assertSame('user_inactive', $logs[0]['trigger_type']);
 
         // Still the same period of inactivity, a day later: no second trigger.
-        ClockMock::withClockMock($frozen + 86400);
+        static::mockTime('@' . ($frozen + 86400));
         self::assertSame(0, $this->scanInactive(), 'One trigger per inactivity period.');
 
         // The participant signs in again (day 2) and is not inactive for 7 days: nothing.
         $setLogin($frozen + 2 * 86400);
-        ClockMock::withClockMock($frozen + 5 * 86400);
+        static::mockTime('@' . ($frozen + 5 * 86400));
         self::assertSame(0, $this->scanInactive());
 
         // ... and 7 days after that sign-in a new period has begun: one new trigger.
-        ClockMock::withClockMock($frozen + 10 * 86400);
+        static::mockTime('@' . ($frozen + 10 * 86400));
         self::assertSame(1, $this->scanInactive(), 'A new period of inactivity triggers again.');
         self::assertSame(1, $this->runQueuedPlans());
         $this->em->clear();
@@ -244,7 +240,7 @@ final class ActionTriggersTest extends QaKernelTestCase
     public function testAnInactiveParticipantOutsideTheNamedGroupsIsLeftAlone(): void
     {
         $frozen = (new \DateTimeImmutable('2027-03-01 10:00:00', new \DateTimeZone('UTC')))->getTimestamp();
-        ClockMock::withClockMock($frozen);
+        static::mockTime('@' . $frozen);
         $named = $this->group('qa_trg_inactive_named');
         $user = $this->participant('trg.inactive.outside');
         $this->triggerAction('qa_trg_inactive_group_only', 'user_inactive', ['inactive_days' => 3, 'group_ids' => [(int) $named->getId()]]);
@@ -278,11 +274,11 @@ final class ActionTriggersTest extends QaKernelTestCase
         $actionId = $this->triggerAction('qa_trg_time', 'time', ['time' => ['at' => '20:00'], 'group_ids' => [(int) $group->getId()]]);
 
         // 18:59 UTC is 19:59 in Zurich (UTC+1 in January) and 13:59 in New York (UTC-5).
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-12 18:59:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-12 18:59:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(0, $this->scanTime(), 'It is not 20:00 anywhere yet.');
 
         // 19:00 UTC is 20:00 in Zurich.
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-12 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-12 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(1, $this->scanTime(), 'Only the member for whom it is 20:00 triggers.');
         self::assertSame(0, $this->scanTime(), 'A second scan the same minute queues nothing.');
         self::assertSame(1, $this->runQueuedPlans());
@@ -292,11 +288,11 @@ final class ActionTriggersTest extends QaKernelTestCase
         self::assertSame((int) $zurich->getId(), self::coerceInt($jobs[0]['id_subject_users']));
 
         // Later the same day nothing more happens for the member who triggered.
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-12 22:00:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-12 22:00:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(0, $this->scanTime(), 'Once per local day.');
 
         // 01:00 UTC the next day is 20:00 in New York (the previous local day for them) and 02:00 in Zurich.
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-13 01:00:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-13 01:00:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(1, $this->scanTime(), 'The member in New York triggers at their own 20:00.');
         self::assertSame(1, $this->runQueuedPlans());
         $this->em->clear();
@@ -308,7 +304,7 @@ final class ActionTriggersTest extends QaKernelTestCase
         self::assertNotContains((int) $outsider->getId(), $subjects, 'A person outside the named groups never triggers it.');
 
         // The next day at 19:00 UTC it is 20:00 in Zurich again: the next local day triggers again.
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-13 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-13 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(1, $this->scanTime());
     }
 
@@ -323,9 +319,9 @@ final class ActionTriggersTest extends QaKernelTestCase
 
         // The moment it is 20:00 in the platform default zone on a day in January.
         $local = new \DateTimeImmutable('2027-01-12 20:00:00', $zone);
-        ClockMock::withClockMock($local->getTimestamp() - 60);
+        static::mockTime('@' . ($local->getTimestamp() - 60));
         self::assertSame(0, $this->scanTime(), 'A minute before 20:00 in the default zone nothing happens.');
-        ClockMock::withClockMock($local->getTimestamp());
+        static::mockTime('@' . $local->getTimestamp());
         self::assertSame(1, $this->scanTime(), 'At 20:00 in the default zone the member without a timezone triggers.');
     }
 
@@ -336,18 +332,18 @@ final class ActionTriggersTest extends QaKernelTestCase
         $this->triggerAction('qa_trg_time_days', 'time', ['time' => ['at' => '20:00', 'days_of_week' => ['monday']], 'group_ids' => [(int) $group->getId()]]);
 
         // Tuesday 2027-01-12, 20:00 in Zurich: not a Monday.
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-12 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-12 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(0, $this->scanTime());
 
         // Monday 2027-01-11, 20:00 in Zurich.
-        ClockMock::withClockMock((new \DateTimeImmutable('2027-01-11 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
+        static::mockTime('@' . (new \DateTimeImmutable('2027-01-11 19:00:00', new \DateTimeZone('UTC')))->getTimestamp());
         self::assertSame(1, $this->scanTime());
     }
 
     public function testAPausedActionIsNotScanned(): void
     {
         $frozen = (new \DateTimeImmutable('2027-03-01 10:00:00', new \DateTimeZone('UTC')))->getTimestamp();
-        ClockMock::withClockMock($frozen);
+        static::mockTime('@' . $frozen);
         $user = $this->participant('trg.paused');
         $actionId = $this->triggerAction('qa_trg_inactive_paused', 'user_inactive', ['inactive_days' => 1]);
         $this->db()->executeStatement('UPDATE users SET last_login = :at WHERE id = :id', ['at' => gmdate('Y-m-d H:i:s', $frozen - 5 * 86400), 'id' => $user->getId()]);

@@ -54,10 +54,10 @@ final class SystemUpdateMercurePublisherTest extends TestCase
         $requester = $this->createStub(User::class);
         $requester->method('getId')->willReturn(7);
 
-        $op = (new SystemUpdateOperation('inst-1', 'op-42', '0.2.0', SystemUpdateOperation::KIND_CORE))
+        $op = (new SystemUpdateOperation('inst-1', 'op-42', '0.2.0', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now')))
             ->setRequestedBy($requester)
-            ->setStatus(SystemUpdateOperation::STATUS_BACKUP_RUNNING)
-            ->setProgressPercent(40);
+            ->setStatus(SystemUpdateOperation::STATUS_BACKUP_RUNNING, new \DateTimeImmutable('now'))
+            ->setProgressPercent(40, new \DateTimeImmutable('now'));
 
         $em = $this->emWith(insertions: [$op], updates: []);
         $publisher->onFlush(new OnFlushEventArgs($em));
@@ -88,8 +88,8 @@ final class SystemUpdateMercurePublisherTest extends TestCase
         );
 
         // No `setRequestedBy()` → getRequestedBy() is null → nothing to scope to.
-        $op = (new SystemUpdateOperation('inst-1', 'op-43', '0.2.0', SystemUpdateOperation::KIND_CORE))
-            ->setStatus(SystemUpdateOperation::STATUS_SUCCEEDED);
+        $op = (new SystemUpdateOperation('inst-1', 'op-43', '0.2.0', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now')))
+            ->setStatus(SystemUpdateOperation::STATUS_SUCCEEDED, new \DateTimeImmutable('now'));
 
         $em = $this->emWith(insertions: [], updates: [$op]);
         $publisher->onFlush(new OnFlushEventArgs($em));

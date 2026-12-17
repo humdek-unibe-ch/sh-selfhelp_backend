@@ -58,7 +58,7 @@ final class FormListConfigReaderTest extends TestCase
             $this->createStub(EntityManagerInterface::class),
             new TranslationResolver($preferences, $this->allLiveLanguages()),
             new FieldValueStore(
-                new TextStore($this->createStub(TextRepository::class)),
+                new TextStore($this->createStub(TextRepository::class), new \Symfony\Component\Clock\NativeClock()),
                 $properties,
                 new StructureTexts($this->createStub(FieldRepository::class)),
             ),

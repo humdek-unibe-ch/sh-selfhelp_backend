@@ -119,7 +119,7 @@ final class ScheduledJobFactory
             ];
         }
 
-        $job = new ScheduledJob();
+        $job = new ScheduledJob(new \DateTimeImmutable('now'));
         $job->setUser($user);
         $job->setJobType($this->lookup(LookupService::JOB_TYPES, $jobTypeCode));
         $job->setStatus($this->lookup(LookupService::SCHEDULED_JOBS_STATUS, $statusCode));
@@ -130,6 +130,9 @@ final class ScheduledJobFactory
         $this->em->persist($job);
         if ($jobTypeCode === LookupService::JOB_TYPES_EMAIL) {
             $this->addRecipientSnapshot($job, $user, $config);
+        }
+        if ($jobTypeCode === LookupService::JOB_TYPES_NOTIFICATION && $user instanceof User) {
+            $this->addNotificationRecipient($job, $user);
         }
         $this->em->flush();
 
@@ -147,7 +150,7 @@ final class ScheduledJobFactory
         $linked = $address !== '' && $user instanceof User && strcasecmp($address, (string) $user->getEmail()) === 0 ? $user : null;
         $policy = $emailConfig['delivery_policy'] ?? null;
 
-        $snapshot = new ScheduledJobRecipient();
+        $snapshot = new ScheduledJobRecipient(new \DateTimeImmutable('now'));
         $snapshot->setScheduledJob($job);
         $snapshot->setUser($linked);
         $snapshot->setChannel(ScheduledJobRecipient::CHANNEL_EMAIL);
@@ -155,6 +158,19 @@ final class ScheduledJobFactory
         $snapshot->setRecipientEmail($address === '' ? null : $address);
         $snapshot->setDeliveryPolicy(is_string($policy) && $policy !== '' ? $policy : LookupService::SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES);
         $snapshot->setResolvedFrom($linked !== null ? ScheduledJobRecipient::RESOLVED_FROM_USER : ScheduledJobRecipient::RESOLVED_FROM_EXTERNAL_EMAIL);
+
+        $job->addRecipient($snapshot);
+        $this->em->persist($snapshot);
+    }
+
+    private function addNotificationRecipient(ScheduledJob $job, User $user): void
+    {
+        $snapshot = new ScheduledJobRecipient(new \DateTimeImmutable('now'));
+        $snapshot->setScheduledJob($job);
+        $snapshot->setUser($user);
+        $snapshot->setChannel(ScheduledJobRecipient::CHANNEL_NOTIFICATION);
+        $snapshot->setRecipientType(ScheduledJobRecipient::RECIPIENT_TYPE_TO);
+        $snapshot->setResolvedFrom(ScheduledJobRecipient::RESOLVED_FROM_USER);
 
         $job->addRecipient($snapshot);
         $this->em->persist($snapshot);

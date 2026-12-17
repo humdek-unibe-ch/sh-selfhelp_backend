@@ -46,6 +46,7 @@ final class ApiResponseFormatterTest extends TestCase
             $security,
             $this->createStub(JsonSchemaValidationService::class),
             new NullLogger(),
+            new \Symfony\Component\Clock\NativeClock(),
             false, // validate_response_schema OFF (default)
             $debug,
         );

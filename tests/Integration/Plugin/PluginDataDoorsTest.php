@@ -308,7 +308,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
 
     public function testAnotherPluginsTableIsNotRestored(): void
     {
-        $core = new DataTable();
+        $core = new DataTable(new \DateTimeImmutable('now'));
         $core->setName('qa_core_answers');
         $this->em->persist($core);
         $this->em->flush();
@@ -378,7 +378,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
 
     private function createUser(string $email, ?\App\Entity\Role $role = null): int
     {
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
 
         return (int) $users->createUser($email, 'QA P31', roles: $role !== null ? [$role] : [])->getId();
     }

@@ -52,7 +52,7 @@ final class InstallPluginHandlerTest extends TestCase
 {
     public function testWorkerMarksOperationFailedWhenResolvedSourceHasNoComposerCoordinates(): void
     {
-        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL);
+        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL, new \DateTimeImmutable('now'));
 
         $operations = $this->createStub(PluginOperationRepository::class);
         $operations->method('find')->willReturn($operation);
@@ -117,6 +117,7 @@ final class InstallPluginHandlerTest extends TestCase
             $this->createStub(TransactionService::class),
             $events,
             $this->createStub(Connection::class),
+            new \Symfony\Component\Clock\NativeClock(),
             new NullLogger(),
         );
     }

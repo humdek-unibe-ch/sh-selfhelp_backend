@@ -15,7 +15,7 @@ use App\Entity\User;
 use App\Security\JWTService;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
@@ -28,6 +28,8 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
  */
 final class JWTServiceTest extends QaKernelTestCase
 {
+    use ClockSensitiveTrait;
+
     private JWTService $jwt;
 
     protected function setUp(): void
@@ -311,15 +313,10 @@ final class JWTServiceTest extends QaKernelTestCase
 
     /**
      * Pins the security-critical impersonation-token expiry math
-     * (`exp = time() + jwt_impersonation_token_ttl`) deterministically.
+     * (`exp` = the injected clock plus `jwt_impersonation_token_ttl`) deterministically.
      *
-     * This is the one place ClockMock earns its keep: the production code uses
-     * the *unqualified* `time()` in the `App` namespace (the only now-source the
-     * configured `clock-mock-namespaces=App` bridge can intercept — fully
-     * qualified `\DateTimeImmutable('now')` is NOT interceptable, see
-     * docs/developer/15-testing-guidelines.md). We freeze to a fixed *future*
-     * instant so the App-side `exp` is fully deterministic while the real-clock
-     * Lexik decoder still sees a not-yet-expired token.
+     * The clock is frozen to a fixed future instant so `exp` is fully
+     * deterministic.
      */
     #[Group('time-sensitive')]
     public function testImpersonationTokenExpiryIsFrozenNowPlusConfiguredTtl(): void
@@ -330,13 +327,9 @@ final class JWTServiceTest extends QaKernelTestCase
         self::assertGreaterThan(0, $ttl);
 
         $frozen = 1893456000; // 2030-01-01T00:00:00Z — fixed, in the future.
-        ClockMock::withClockMock($frozen);
-        try {
-            $result = $this->jwt->createImpersonationToken($target, $adminId);
-            $payload = $this->jwt->verifyAndDecodeAccessToken($this->asString($result['access_token']));
-        } finally {
-            ClockMock::withClockMock(false);
-        }
+        static::mockTime('@' . $frozen);
+        $result = $this->jwt->createImpersonationToken($target, $adminId);
+        $payload = $this->jwt->verifyAndDecodeAccessToken($this->asString($result['access_token']));
 
         self::assertSame(
             $frozen + $ttl,

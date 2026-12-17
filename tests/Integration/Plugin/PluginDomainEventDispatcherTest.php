@@ -345,7 +345,7 @@ final class PluginDomainEventDispatcherTest extends QaKernelTestCase
      */
     private function installThrowingPlugin(array $listens): void
     {
-        $plugin = new Plugin(QaThrowingDomainEventListener::PLUGIN_ID, 'QA throwing plugin', '1.0.0', '0.2.0');
+        $plugin = new Plugin(QaThrowingDomainEventListener::PLUGIN_ID, 'QA throwing plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $plugin->setEnabled(true);
         $plugin->setManifestJson([
             'id' => QaThrowingDomainEventListener::PLUGIN_ID,

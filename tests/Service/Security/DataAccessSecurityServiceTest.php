@@ -445,6 +445,7 @@ final class DataAccessSecurityServiceTest extends QaKernelTestCase
             new RequestContext($this->service(RequestStack::class)),
             $logger,
             $this->service(\App\Service\Sync\ChangeNoticeService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
     }
 

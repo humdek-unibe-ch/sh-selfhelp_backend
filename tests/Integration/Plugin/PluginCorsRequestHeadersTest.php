@@ -61,7 +61,7 @@ final class PluginCorsRequestHeadersTest extends QaWebTestCase
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
         self::assertInstanceOf(EntityManagerInterface::class, $em);
-        $plugin = new Plugin('qa-cors-probe', 'QA CORS probe', '1.0.0', '0.4.0');
+        $plugin = new Plugin('qa-cors-probe', 'QA CORS probe', '1.0.0', '0.4.0', new \DateTimeImmutable('now'));
         $plugin->setEnabled($enabled);
         $plugin->setManifestJson([
             'id' => 'qa-cors-probe',

@@ -98,7 +98,7 @@ final class ProfileServiceTest extends QaKernelTestCase
         $recordId = $tables->addRow('qa_profile_delete_table', ['qa_field' => 'qa-profile-delete'], $userId);
         (new ScheduledJobFactory($this->em))->createDueQueuedEmailJob($user, 'qa_profile_delete_job');
 
-        $transaction = new Transaction();
+        $transaction = new Transaction(new \DateTimeImmutable('now'));
         $transaction->setUser($user);
         $transaction->setTransactionLog('qa_profile_delete_log');
         $this->em->persist($transaction);
@@ -176,7 +176,7 @@ final class ProfileServiceTest extends QaKernelTestCase
         // The API request logger writes a row through the same EntityManager
         // after the response. That flush must not trip over the deletion log
         // row that was attributed to the user who is now gone.
-        $requestLog = new ApiRequestLog();
+        $requestLog = new ApiRequestLog(new \DateTimeImmutable('now'));
         $requestLog->setPath('/cms-api/v1/auth/user/account')
             ->setMethod('DELETE')
             ->setStatusCode(200)

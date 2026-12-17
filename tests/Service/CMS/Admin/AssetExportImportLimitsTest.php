@@ -181,6 +181,7 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
             $this->service(LanguageRepository::class),
             $this->service(BundleReferences::class),
             $this->service(SystemInstanceService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
             $maxAssets,
             $maxFileBytes,
             $maxTotalBytes,
@@ -232,7 +233,7 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
                     'bundle_path' => 'files/' . $uuid,
                 ];
             }
-            $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', ['assets' => $entries])));
+            $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', new \DateTimeImmutable('now', new \DateTimeZone('UTC')), ['assets' => $entries])));
             if ($zip->close()) {
                 return $path;
             }

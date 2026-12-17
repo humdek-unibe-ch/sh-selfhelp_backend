@@ -48,68 +48,68 @@ final class PluginScheduledJobDeliveryGateTest extends TestCase
             }
         };
 
-        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob()));
+        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now'))));
     }
 
     public function testEmailDeliveryIsBlockedWhenRecipientDisabledEmails(): void
     {
-        $user = (new User())->setReceivesEmails(false);
+        $user = (new User(new \DateTimeImmutable('2027-03-01 10:00:00'), \App\Service\Core\PublicId::generate()))->setReceivesEmails(false);
         $handler = $this->deliveryAware(PluginScheduledJobDeliveryAwareInterface::CHANNEL_EMAIL, $user, false);
 
         self::assertSame(
             PluginScheduledJobDeliveryAwareInterface::CHANNEL_EMAIL,
-            $this->gate->blockedChannel($handler, new ScheduledJob())
+            $this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now')))
         );
     }
 
     public function testEmailDeliveryProceedsWhenRecipientAllowsEmails(): void
     {
-        $user = (new User())->setReceivesEmails(true);
+        $user = (new User(new \DateTimeImmutable('2027-03-01 10:00:00'), \App\Service\Core\PublicId::generate()))->setReceivesEmails(true);
         $handler = $this->deliveryAware(PluginScheduledJobDeliveryAwareInterface::CHANNEL_EMAIL, $user, false);
 
-        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob()));
+        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now'))));
     }
 
     public function testNotificationDeliveryIsBlockedWhenRecipientDisabledNotifications(): void
     {
-        $user = (new User())->setReceivesNotifications(false);
+        $user = (new User(new \DateTimeImmutable('2027-03-01 10:00:00'), \App\Service\Core\PublicId::generate()))->setReceivesNotifications(false);
         $handler = $this->deliveryAware(PluginScheduledJobDeliveryAwareInterface::CHANNEL_NOTIFICATION, $user, false);
 
         self::assertSame(
             PluginScheduledJobDeliveryAwareInterface::CHANNEL_NOTIFICATION,
-            $this->gate->blockedChannel($handler, new ScheduledJob())
+            $this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now')))
         );
     }
 
     public function testNotificationDeliveryProceedsWhenRecipientAllowsNotifications(): void
     {
-        $user = (new User())->setReceivesNotifications(true);
+        $user = (new User(new \DateTimeImmutable('2027-03-01 10:00:00'), \App\Service\Core\PublicId::generate()))->setReceivesNotifications(true);
         $handler = $this->deliveryAware(PluginScheduledJobDeliveryAwareInterface::CHANNEL_NOTIFICATION, $user, false);
 
-        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob()));
+        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now'))));
     }
 
     public function testRequiredSystemDeliveryBypassesPreference(): void
     {
-        $user = (new User())->setReceivesEmails(false);
+        $user = (new User(new \DateTimeImmutable('2027-03-01 10:00:00'), \App\Service\Core\PublicId::generate()))->setReceivesEmails(false);
         $handler = $this->deliveryAware(PluginScheduledJobDeliveryAwareInterface::CHANNEL_EMAIL, $user, true);
 
-        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob()));
+        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now'))));
     }
 
     public function testNoPreferenceBearingRecipientIsNeverGated(): void
     {
         $handler = $this->deliveryAware(PluginScheduledJobDeliveryAwareInterface::CHANNEL_EMAIL, null, false);
 
-        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob()));
+        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now'))));
     }
 
     public function testUndeclaredChannelIsNeverGated(): void
     {
-        $user = (new User())->setReceivesEmails(false)->setReceivesNotifications(false);
+        $user = (new User(new \DateTimeImmutable('2027-03-01 10:00:00'), \App\Service\Core\PublicId::generate()))->setReceivesEmails(false)->setReceivesNotifications(false);
         $handler = $this->deliveryAware(null, $user, false);
 
-        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob()));
+        self::assertNull($this->gate->blockedChannel($handler, new ScheduledJob(new \DateTimeImmutable('now'))));
     }
 
     /**

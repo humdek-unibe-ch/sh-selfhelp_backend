@@ -43,6 +43,7 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
             $this->createStub(Security::class),
             $this->createStub(JsonSchemaValidationService::class),
             $logger,
+            new \Symfony\Component\Clock\NativeClock(),
             false,
             true, // debug on — must still mask
         );
@@ -68,6 +69,7 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
             $this->createStub(Security::class),
             $this->createStub(JsonSchemaValidationService::class),
             $logger,
+            new \Symfony\Component\Clock\NativeClock(),
         );
 
         $response = $formatter->formatThrowable(
@@ -89,6 +91,7 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
             $this->createStub(Security::class),
             $this->createStub(JsonSchemaValidationService::class),
             $logger,
+            new \Symfony\Component\Clock\NativeClock(),
         );
 
         $response = $formatter->formatThrowable(new BadRequestHttpException('Bad payload shape'));
@@ -107,6 +110,7 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
             $this->createStub(Security::class),
             $this->createStub(JsonSchemaValidationService::class),
             $logger,
+            new \Symfony\Component\Clock\NativeClock(),
         );
 
         $response = $formatter->formatThrowable(new BadRequestException('qa_leak'));

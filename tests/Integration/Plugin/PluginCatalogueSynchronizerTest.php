@@ -53,7 +53,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         parent::setUp();
         $this->synchronizer = $this->service(PluginCatalogueSynchronizer::class);
         $this->connection = $this->service(Connection::class);
-        $this->plugin = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.1.0');
+        $this->plugin = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.1.0', new \DateTimeImmutable('now'));
         $this->em->persist($this->plugin);
         $this->em->flush();
     }
@@ -241,7 +241,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         }
         self::assertTrue($this->roleHoldsTheCatalogueRows($roleId, $lookupId), 'role permission and grant stay after uninstall');
 
-        $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.2.0');
+        $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $this->em->persist($reinstalled);
         $this->em->flush();
         $result = $this->synchronizer->sync($reinstalled, $manifest);
@@ -279,12 +279,12 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         $this->synchronizer->sync($this->plugin, $manifest);
         $this->uninstall();
 
-        $other = new Plugin('qa-other-plugin', 'QA other plugin', '1.0.0', '0.2.0');
+        $other = new Plugin('qa-other-plugin', 'QA other plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $this->em->persist($other);
         $this->em->flush();
         $this->connection->update('styles', ['id_plugins' => $other->getId()], ['name' => 'qa-catalogue-style']);
 
-        $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.2.0');
+        $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $this->em->persist($reinstalled);
         $this->em->flush();
 
@@ -308,7 +308,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
             'id_render_target' => $this->renderTargetId(LookupService::STYLE_RENDER_TARGETS_BOTH),
         ]);
 
-        $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.1.0', '0.2.0');
+        $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.1.0', '0.2.0', new \DateTimeImmutable('now'));
         $this->em->persist($reinstalled);
         $this->em->flush();
         $data = $this->resourceManifestData();

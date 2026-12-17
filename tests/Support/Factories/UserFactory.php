@@ -17,7 +17,9 @@ use App\Entity\User;
 use App\Entity\UsersGroup;
 use App\Entity\ValidationCode;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
@@ -44,6 +46,7 @@ final class UserFactory
         private readonly EntityManagerInterface $em,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly LookupService $lookupService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -62,7 +65,7 @@ final class UserFactory
         string $statusCode = LookupService::USER_STATUS_ACTIVE,
         string $password = QaBaselineFixture::QA_PASSWORD,
     ): User {
-        $user = new User();
+        $user = new User(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), PublicId::generate());
         $user->setEmail($email);
         $user->setName($name);
         $user->setUserName($email);
@@ -70,6 +73,9 @@ final class UserFactory
         $user->setStatus($this->lookup(LookupService::USER_STATUS, $statusCode));
         $user->setUserType($this->lookup(LookupService::USER_TYPES, LookupService::USER_TYPES_USER));
         $user->setPassword($this->passwordHasher->hashPassword($user, $password));
+        if ($statusCode === LookupService::USER_STATUS_ACTIVE) {
+            $user->markActivated(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
+        }
         $user->bumpAclVersion();
         $this->em->persist($user);
 
@@ -86,7 +92,7 @@ final class UserFactory
 
         // Deterministic validation code derived from the email (no randomness,
         // anti-flakiness §9), mirroring the QA baseline persona seeding.
-        $code = new ValidationCode();
+        $code = new ValidationCode(new \DateTimeImmutable('now'));
         $code->setCode(strtoupper(substr(hash('sha256', 'qa-factory-' . $email), 0, 16)));
         $code->setUser($user);
         $this->em->persist($code);

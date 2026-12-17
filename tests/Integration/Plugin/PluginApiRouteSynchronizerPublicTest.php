@@ -64,7 +64,7 @@ final class PluginApiRouteSynchronizerPublicTest extends QaKernelTestCase
         $em = $this->service(EntityManagerInterface::class);
         $synchronizer = $this->service(PluginApiRouteSynchronizer::class);
 
-        $plugin = new Plugin('qa-route-public-test', 'QA Route Public Test', '0.0.1', '0.1.0');
+        $plugin = new Plugin('qa-route-public-test', 'QA Route Public Test', '0.0.1', '0.1.0', new \DateTimeImmutable('now'));
         $plugin->setTrustLevel(Plugin::TRUST_UNTRUSTED);
         $plugin->setEnabled(true);
         $plugin->setInstallMode(Plugin::INSTALL_MODE_DEVELOPMENT);

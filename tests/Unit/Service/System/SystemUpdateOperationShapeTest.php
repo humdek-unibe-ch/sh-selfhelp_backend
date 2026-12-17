@@ -22,7 +22,7 @@ final class SystemUpdateOperationShapeTest extends TestCase
     public function testAnOperationKeepsTheKindItWasCreatedWith(): void
     {
         foreach (SystemUpdateOperation::KINDS as $kind) {
-            self::assertSame($kind, (new SystemUpdateOperation('inst-1', 'op-1', '0.2.0', $kind))->getKind());
+            self::assertSame($kind, (new SystemUpdateOperation('inst-1', 'op-1', '0.2.0', $kind, new \DateTimeImmutable('now')))->getKind());
         }
     }
 
@@ -30,7 +30,7 @@ final class SystemUpdateOperationShapeTest extends TestCase
     {
         foreach (['', 'full', 'Core', 'mobile_preview'] as $kind) {
             try {
-                new SystemUpdateOperation('inst-1', 'op-1', '0.2.0', $kind);
+                new SystemUpdateOperation('inst-1', 'op-1', '0.2.0', $kind, new \DateTimeImmutable('now'));
                 self::fail(sprintf('The kind "%s" must be refused.', $kind));
             } catch (\InvalidArgumentException $e) {
                 self::assertStringContainsString('needs a kind', $e->getMessage());

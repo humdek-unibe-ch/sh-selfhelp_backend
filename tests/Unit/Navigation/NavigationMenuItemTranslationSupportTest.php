@@ -28,7 +28,7 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
     {
         // resolveLabel/resolveText read nothing: the store behind the texts is never reached
         $this->support = new NavigationMenuItemTranslationSupport(
-            new NavigationItemTexts(new TextStore($this->createStub(TextRepository::class)), $this->createStub(LanguageRepository::class)),
+            new NavigationItemTexts(new TextStore($this->createStub(TextRepository::class), new \Symfony\Component\Clock\NativeClock()), $this->createStub(LanguageRepository::class)),
         );
     }
 

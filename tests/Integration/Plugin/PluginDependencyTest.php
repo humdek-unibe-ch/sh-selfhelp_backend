@@ -432,7 +432,7 @@ final class PluginDependencyTest extends QaKernelTestCase
      */
     private function plugin(string $id, string $version, bool $enabled, array $manifestExtra = []): Plugin
     {
-        $plugin = new Plugin($id, 'QA ' . $id, $version, $this->hostSdkVersion());
+        $plugin = new Plugin($id, 'QA ' . $id, $version, $this->hostSdkVersion(), new \DateTimeImmutable('now'));
         $plugin->setEnabled($enabled);
         $plugin->setManifestJson($this->manifestData($id, $version, $manifestExtra));
         $this->em->persist($plugin);

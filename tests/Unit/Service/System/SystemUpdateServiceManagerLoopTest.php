@@ -46,8 +46,13 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
         string $managerToken = 'qa-manager-token',
         ?\DateTimeImmutable $now = null,
     ): SystemUpdateService {
-        $maintenance = new MaintenanceModeService(sys_get_temp_dir() . '/shqa-managerloop-no-maint', false);
-        $instance = new SystemInstanceService(self::INSTANCE, '0.1.0', '0.1.0', '0.1.0', '0.1.0', 'source', false, $maintenance);
+        $clock = new \Symfony\Component\Clock\NativeClock();
+        $projectDir = sys_get_temp_dir() . '/shqa-managerloop-no-maint';
+        $maintenance = new MaintenanceModeService($projectDir, $clock);
+        $plugins = $this->createStub(\App\Repository\Plugin\PluginRepository::class);
+        $writer = new \App\Plugin\Bundle\PluginBundlesFileWriter($plugins, $projectDir, $clock);
+        $safeMode = new \App\Plugin\Lifecycle\PluginSafeMode($projectDir, $writer, $clock);
+        $instance = new SystemInstanceService(self::INSTANCE, '0.1.0', '0.1.0', '0.1.0', '0.1.0', 'source', $safeMode, $maintenance);
 
         $plugins = $this->createStub(PluginRepository::class);
         $plugins->method('findAllOrderedByName')->willReturn([]);
@@ -117,7 +122,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testRecordManagerStatusRejectsCrossInstanceOperation(): void
     {
-        $foreign = new SystemUpdateOperation('inst-other', 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE);
+        $foreign = new SystemUpdateOperation('inst-other', 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now'));
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findByOperationId')->willReturn($foreign);
 
@@ -132,8 +137,8 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testRecordManagerStatusRejectsTerminalOperation(): void
     {
-        $done = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE);
-        $done->setStatus(SystemUpdateOperation::STATUS_SUCCEEDED);
+        $done = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now'));
+        $done->setStatus(SystemUpdateOperation::STATUS_SUCCEEDED, new \DateTimeImmutable('now'));
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findByOperationId')->willReturn($done);
 
@@ -148,7 +153,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testRecordManagerStatusUpdatesAnInScopeOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE);
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now'));
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findByOperationId')->willReturn($operation);
 
@@ -178,7 +183,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testClaimPendingExposesDestructiveFlagFromRegistry(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_42', '0.1.1', SystemUpdateOperation::KIND_CORE);
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_42', '0.1.1', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now'));
         $operation->setAcceptedMigrationRisk(true)->setPreflightId('pf_42');
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestClaimableForInstance')->willReturn($operation);
@@ -233,7 +238,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
     {
         // requestedAt = real now (entity constructor); the service clock runs
         // 10 minutes later, far beyond the 2-minute staleness budget.
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_stale', '0.1.1', SystemUpdateOperation::KIND_CORE);
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_stale', '0.1.1', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now'));
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestForInstance')->willReturn($operation);
 
@@ -252,7 +257,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testStatusDoesNotFlagAFreshRequestedOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fresh', '0.1.1', SystemUpdateOperation::KIND_CORE);
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fresh', '0.1.1', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now'));
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestForInstance')->willReturn($operation);
 

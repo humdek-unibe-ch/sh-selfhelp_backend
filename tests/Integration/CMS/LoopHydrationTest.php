@@ -142,7 +142,7 @@ final class LoopHydrationTest extends QaWebTestCase
         );
         $page->setUrl('/qa-loop-route/{record_id}');
         $this->em->flush();
-        $route = new PageRoute();
+        $route = new PageRoute(new \DateTimeImmutable('now'));
         $route->setPage($page);
         $route->setPathPattern('/qa-loop-route/{record_id}');
         $route->setRequirements(['record_id' => '\\d+']);

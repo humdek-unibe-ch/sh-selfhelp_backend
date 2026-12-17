@@ -29,7 +29,7 @@ final class QueuedJobTimezoneAdjustmentServiceTest extends TestCase
     private function jobWith(array $schedule): ScheduledJob
     {
         // 10:00 UTC == 11:00 in Europe/Zurich (UTC+1 in January).
-        return (new ScheduledJob())
+        return (new ScheduledJob(new \DateTimeImmutable('now')))
             ->setDateToBeExecuted(new \DateTime('2026-01-01 10:00:00', new \DateTimeZone('UTC')))
             ->setConfig(['schedule' => $schedule + [
                 'timezone' => 'Europe/Zurich',
@@ -53,7 +53,7 @@ final class QueuedJobTimezoneAdjustmentServiceTest extends TestCase
             $cache,
             $this->createStub(LoggerInterface::class),
             // The repository is stubbed, so the clock is only read, never decides anything here.
-            new UserClock($this->createStub(EntityManagerInterface::class)),
+            new UserClock($this->createStub(EntityManagerInterface::class), new \Symfony\Component\Clock\NativeClock()),
         );
     }
 

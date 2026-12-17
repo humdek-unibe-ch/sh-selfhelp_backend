@@ -202,7 +202,7 @@ final class OptionLabelHydratorTest extends TestCase
             $this->resolver(self::GERMAN),
             $fieldKeys,
             new PropertyStore($sectionProperties, $this->createStub(\App\Repository\PagePropertyRepository::class)),
-            new TextStore($stored),
+            new TextStore($stored, new \Symfony\Component\Clock\NativeClock()),
             new StructureTexts($fields),
         );
     }

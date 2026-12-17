@@ -143,7 +143,7 @@ final class RoleDataAccessFactory
             ));
         }
 
-        $grant = new RoleDataAccess();
+        $grant = new RoleDataAccess(new \DateTimeImmutable('now'));
         $grant->setRole($role)
             ->setResourceType($resourceType)
             ->setResourceId($resourceId)

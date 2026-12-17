@@ -19,7 +19,9 @@ use App\Service\System\SystemUpdatePreflight;
 use App\Service\System\SystemUpdateService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * Builds a {@see SystemUpdateService} with its {@see SystemUpdatePreflight} and {@see SystemUpdateManagerLoop} from
@@ -38,7 +40,9 @@ final class SystemUpdateServiceFactory
         CacheItemPoolInterface $cache,
         string $managerToken = '',
         ?\DateTimeImmutable $now = null,
+        ?ClockInterface $clock = null,
     ): SystemUpdateService {
+        $clock ??= new NativeClock();
         $preflight = new SystemUpdatePreflight($instance, $pluginRepository, $registry);
         $managerLoop = new SystemUpdateManagerLoop(
             $instance,
@@ -47,10 +51,11 @@ final class SystemUpdateServiceFactory
             $entityManager,
             $logger,
             $cache,
+            $clock,
             $managerToken,
             $now,
         );
 
-        return new SystemUpdateService($instance, $registry, $preflight, $managerLoop, $userContext, $entityManager, $logger);
+        return new SystemUpdateService($instance, $registry, $preflight, $managerLoop, $userContext, $entityManager, $logger, $clock);
     }
 }

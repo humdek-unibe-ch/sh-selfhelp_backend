@@ -20,7 +20,7 @@ use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,6 +31,7 @@ use Symfony\Component\HttpFoundation\Response;
 #[Group('time-sensitive')]
 final class ActionTestUsersTest extends QaKernelTestCase
 {
+    use ClockSensitiveTrait;
     use InteractsWithActionPlanning;
 
     private const SEED = '00112233445566778899aabbccddeeff';
@@ -38,13 +39,7 @@ final class ActionTestUsersTest extends QaKernelTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        ClockMock::withClockMock(true);
-    }
-
-    protected function tearDown(): void
-    {
-        ClockMock::withClockMock(false);
-        parent::tearDown();
+        static::mockTime(true);
     }
 
     private function randomAction(string $name): int

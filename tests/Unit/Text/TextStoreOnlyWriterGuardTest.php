@@ -189,7 +189,7 @@ final class TextStoreOnlyWriterGuardTest extends TestCase
         ];
         yield 'a fixture persists the text entity' => [
             'DataFixtures/Test/PlantedFixture.php',
-            '<?php use App\Entity\Text; final class PlantedFixture { public function l(): void { $row = new Text(); $this->em->persist($row); } }',
+            '<?php use App\Entity\Text; final class PlantedFixture { public function l(): void { $row = new Text(new \DateTimeImmutable("now")); $this->em->persist($row); } }',
             'DataFixtures/Test/PlantedFixture.php names the Text entity',
         ];
     }

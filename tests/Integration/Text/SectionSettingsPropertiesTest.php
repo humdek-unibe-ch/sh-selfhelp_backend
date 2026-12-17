@@ -174,7 +174,7 @@ final class SectionSettingsPropertiesTest extends QaKernelTestCase
 
     public function testASectionOfAPluginStyleSavesTheFiveSettings(): void
     {
-        $plugin = new Plugin('qa-ssp-plugin', 'QA settings plugin', '1.0.0', '0.1.0');
+        $plugin = new Plugin('qa-ssp-plugin', 'QA settings plugin', '1.0.0', '0.1.0', new \DateTimeImmutable('now'));
         $this->em->persist($plugin);
         $this->em->flush();
         // The manifest lists no setting at all

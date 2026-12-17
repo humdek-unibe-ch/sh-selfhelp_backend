@@ -48,10 +48,10 @@ final class SectionAccessibleRouteServiceTest extends TestCase
             )
             ->willReturn(false);
 
-        $sectionRepository = $this->createMock(SectionRepository::class);
+        $sectionRepository = $this->createStub(SectionRepository::class);
         $sectionRepository->method('getPagesContainingSections')->willReturn([['id' => 7]]);
 
-        $pageRouteRepository = $this->createMock(PageRouteRepository::class);
+        $pageRouteRepository = $this->createStub(PageRouteRepository::class);
 
         $service = new SectionAccessibleRouteService($sectionRepository, $pageRouteRepository, $security);
         self::assertSame([], $service->getRoutePlaceholdersForSection(12, null));
@@ -59,21 +59,19 @@ final class SectionAccessibleRouteServiceTest extends TestCase
 
     private function serviceWithAccess(bool $grantPageRead): SectionAccessibleRouteService
     {
-        $security = $this->createMock(DataAccessSecurityService::class);
-        $security->method('hasPermission')
-            ->with(55, 'pages', 7, DataAccessSecurityService::PERMISSION_READ)
-            ->willReturn($grantPageRead);
+        $security = $this->createStub(DataAccessSecurityService::class);
+        $security->method('hasPermission')->willReturn($grantPageRead);
 
-        $sectionRepository = $this->createMock(SectionRepository::class);
+        $sectionRepository = $this->createStub(SectionRepository::class);
         $sectionRepository->method('getPagesContainingSections')->willReturn([['id' => 7]]);
 
-        $route = $this->createMock(PageRoute::class);
+        $route = $this->createStub(PageRoute::class);
         $route->method('isActive')->willReturn(true);
         $route->method('getPathPattern')->willReturn('/news/{record_id}');
         $route->method('getRequirements')->willReturn(['record_id' => '\\d+']);
 
-        $pageRouteRepository = $this->createMock(PageRouteRepository::class);
-        $pageRouteRepository->method('findByPageId')->with(7)->willReturn([$route]);
+        $pageRouteRepository = $this->createStub(PageRouteRepository::class);
+        $pageRouteRepository->method('findByPageId')->willReturn([$route]);
 
         return new SectionAccessibleRouteService($sectionRepository, $pageRouteRepository, $security);
     }

@@ -40,10 +40,10 @@ final class AssetStorageHashOnlyTest extends QaKernelTestCase
         file_put_contents($uuidNamed, self::BYTES);
 
         try {
-            $withoutHash = (new Asset())->setUuid($uuid);
+            $withoutHash = (new Asset(new \DateTimeImmutable('now')))->setUuid($uuid);
             self::assertNull($this->storage->resolveAsset($withoutHash), 'A row without a hash has no bytes.');
 
-            $withHash = (new Asset())->setUuid($uuid)->setContentHash(hash('sha256', self::BYTES));
+            $withHash = (new Asset(new \DateTimeImmutable('now')))->setUuid($uuid)->setContentHash(hash('sha256', self::BYTES));
             self::assertNull($this->storage->resolveAsset($withHash), 'The row names its bytes by the hash; the uuid-named file is not them.');
             self::assertNull($this->storage->resolveForDelivery(hash('sha256', self::BYTES)));
         } finally {
@@ -59,7 +59,7 @@ final class AssetStorageHashOnlyTest extends QaKernelTestCase
         file_put_contents($path, $bytes);
 
         try {
-            $asset = (new Asset())->setUuid($this->storage->generateUuid())->setContentHash($hash);
+            $asset = (new Asset(new \DateTimeImmutable('now')))->setUuid($this->storage->generateUuid())->setContentHash($hash);
             $resolved = $this->storage->resolveAsset($asset);
 
             self::assertNotNull($resolved);

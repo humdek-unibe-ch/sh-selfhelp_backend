@@ -88,7 +88,7 @@ final class QaUsersPluginFixture
     ): Plugin {
         $data = self::manifestData($listens, $operations);
 
-        $plugin = new Plugin(self::PLUGIN_ID, 'QA users plugin', '1.0.0', '0.2.0');
+        $plugin = new Plugin(self::PLUGIN_ID, 'QA users plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $plugin->setEnabled(true);
         $plugin->setManifestJson($data);
         $em->persist($plugin);

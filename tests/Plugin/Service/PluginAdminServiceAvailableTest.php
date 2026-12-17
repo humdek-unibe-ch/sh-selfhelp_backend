@@ -91,7 +91,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
     ): PluginAdminService {
         $http ??= $this->fixtureHttpClient();
 
-        $source = new PluginSource('humdek-public', PluginSource::KIND_PUBLIC_REGISTRY, self::BASE_URL);
+        $source = new PluginSource('humdek-public', PluginSource::KIND_PUBLIC_REGISTRY, self::BASE_URL, new \DateTimeImmutable('now'));
 
         $plugins = $this->createStub(PluginRepository::class);
         $plugins->method('findAll')->willReturn($installedPlugins);

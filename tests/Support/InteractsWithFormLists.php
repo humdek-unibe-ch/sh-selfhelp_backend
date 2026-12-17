@@ -255,7 +255,7 @@ trait InteractsWithFormLists
      */
     private function routeFor(Page $page, string $pattern, array $requirements = []): PageRoute
     {
-        $route = new PageRoute();
+        $route = new PageRoute(new \DateTimeImmutable('now'));
         $route->setPage($page);
         $route->setPathPattern($pattern);
         $route->setRequirements($requirements === [] ? null : $requirements);

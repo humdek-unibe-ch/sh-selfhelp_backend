@@ -69,7 +69,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         $this->connection = $this->em->getConnection();
         $this->adminUsers = $this->service(AdminUserService::class);
         $this->adminUsersBatch = $this->service(AdminUserBatchService::class);
-        $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
 
         $admin = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
         self::assertInstanceOf(User::class, $admin);
@@ -373,7 +373,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
 
     private function seedRegistrationCode(string $code, Group $group): string
     {
-        $entity = new ValidationCode();
+        $entity = new ValidationCode(new \DateTimeImmutable('now'));
         $entity->setCode($code);
         $this->em->persist($entity);
 

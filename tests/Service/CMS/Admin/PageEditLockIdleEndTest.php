@@ -17,20 +17,19 @@ use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
-use Symfony\Bridge\PhpUnit\Attribute\TimeSensitive;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * F258: after the idle end (holder kept renewing, never wrote), renew answers
- * lock_idle_ended; take-over and a draft write resume. Service-level so ClockMock
- * is unambiguous.
+ * lock_idle_ended; take-over and a draft write resume.
  */
 #[Group('security')]
-#[TimeSensitive(PageEditLockService::class)]
 final class PageEditLockIdleEndTest extends QaWebTestCase
 {
+    use ClockSensitiveTrait;
+
     private PageEditLockService $locks;
     private User $alice;
     private User $bob;
@@ -40,9 +39,8 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        ClockMock::register(PageEditLockService::class);
         $this->now = time();
-        ClockMock::withClockMock($this->now);
+        static::mockTime('@' . $this->now);
 
         $this->locks = $this->service(PageEditLockService::class);
         $this->locks->forget($this->pageId);
@@ -56,7 +54,6 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
     protected function tearDown(): void
     {
         $this->locks->forget($this->pageId);
-        ClockMock::withClockMock(false);
         parent::tearDown();
     }
 
@@ -65,7 +62,7 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
         $this->holdThroughRenewals($this->alice);
 
         // Past both the idle end (900) and the lease end from the last renewal (920).
-        ClockMock::withClockMock($this->now + PageEditLockService::IDLE_SECONDS + PageEditLockService::LEASE_SECONDS);
+        static::mockTime('@' . ($this->now + PageEditLockService::IDLE_SECONDS + PageEditLockService::LEASE_SECONDS));
 
         try {
             $this->locks->acquire($this->pageId, $this->alice);
@@ -87,7 +84,7 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
     {
         $this->holdThroughRenewals($this->alice);
 
-        ClockMock::withClockMock($this->now + PageEditLockService::IDLE_SECONDS + PageEditLockService::LEASE_SECONDS);
+        static::mockTime('@' . ($this->now + PageEditLockService::IDLE_SECONDS + PageEditLockService::LEASE_SECONDS));
 
         $status = $this->locks->acquire($this->pageId, $this->bob);
         self::assertTrue($status['mine']);
@@ -99,7 +96,7 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
     {
         $this->holdThroughRenewals($this->alice);
 
-        ClockMock::withClockMock($this->now + PageEditLockService::IDLE_SECONDS + PageEditLockService::LEASE_SECONDS);
+        static::mockTime('@' . ($this->now + PageEditLockService::IDLE_SECONDS + PageEditLockService::LEASE_SECONDS));
 
         self::assertTrue($this->locks->assertMayWrite($this->pageId, $this->alice));
         $status = $this->locks->status($this->pageId, (int) $this->alice->getId());
@@ -111,7 +108,7 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
     {
         $this->locks->acquire($this->pageId, $holder);
         for ($at = 100; $at <= 800; $at += 100) {
-            ClockMock::withClockMock($this->now + $at);
+            static::mockTime('@' . ($this->now + $at));
             $this->locks->acquire($this->pageId, $holder);
         }
     }
@@ -131,6 +128,7 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
             $em,
             $hasher,
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         return $users->createUser($email, $name);

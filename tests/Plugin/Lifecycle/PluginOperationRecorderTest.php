@@ -45,7 +45,7 @@ final class PluginOperationRecorderTest extends TestCase
 {
     public function testFailMarksRunningOperationFailedAndEmitsFinalEvent(): void
     {
-        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL);
+        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL, new \DateTimeImmutable('now'));
         $operation->setStatus(PluginOperation::STATUS_RUNNING);
 
         $em = $this->createMock(EntityManagerInterface::class);
@@ -67,7 +67,7 @@ final class PluginOperationRecorderTest extends TestCase
     {
         // Mirrors the worker edge: finalize() already called succeed(); a later
         // step throws and the handler's catch-all calls fail().
-        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL);
+        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_INSTALL, new \DateTimeImmutable('now'));
         $operation->setStatus(PluginOperation::STATUS_SUCCEEDED);
 
         $em = $this->createMock(EntityManagerInterface::class);
@@ -92,7 +92,7 @@ final class PluginOperationRecorderTest extends TestCase
     {
         // Two orchestration layers can both land in fail() for the same throw
         // (worker catch + recorder). The second call must not re-emit.
-        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_UNINSTALL);
+        $operation = new PluginOperation('qa-plugin', PluginOperation::TYPE_UNINSTALL, new \DateTimeImmutable('now'));
         $operation->setStatus(PluginOperation::STATUS_FAILED);
 
         $em = $this->createMock(EntityManagerInterface::class);
@@ -118,6 +118,7 @@ final class PluginOperationRecorderTest extends TestCase
             (new \ReflectionClass(TransactionService::class))->newInstanceWithoutConstructor(),
             $events,
             $this->createStub(Connection::class),
+            new \Symfony\Component\Clock\NativeClock(),
             new NullLogger(),
         );
     }

@@ -43,7 +43,7 @@ final class ActionCleanupServiceTest extends QaKernelTestCase
         $repository->expects(self::exactly(2))->method('findQueuedJobsForAction')->willReturn([]);
         $repository->expects(self::once())->method('findQueuedJobsForActionAndRow')->with(7, 200)->willReturn([]);
         $repository->expects(self::once())->method('findQueuedJobsForRow')->with(200)->willReturn([]);
-        $repository->expects(self::once())->method('findQueuedReminderJobsForUserAndTable')->with(42, 9)->willReturn([]);
+        $repository->expects(self::once())->method('findQueuedReminderJobsForUserAndTable')->with(42, 9, self::isInstanceOf(\DateTimeImmutable::class))->willReturn([]);
         $repository->expects(self::once())->method('findQueuedJobsForActionAndSubject')->with(7, 42)->willReturn([]);
 
         $entityManager = $this->createMock(EntityManagerInterface::class);
@@ -174,6 +174,7 @@ final class ActionCleanupServiceTest extends QaKernelTestCase
             $lookupService,
             $transactionService,
             $this->service(AttentionService::class),
+            $this->service(\App\Service\Core\UserClock::class),
         );
     }
 

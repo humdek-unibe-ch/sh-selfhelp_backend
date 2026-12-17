@@ -47,7 +47,7 @@ final class ActionFactory
             return $existing;
         }
 
-        $dataTable = new DataTable();
+        $dataTable = new DataTable(new \DateTimeImmutable('now'));
         $dataTable->setName($name);
         $dataTable->setDisplayName('QA form action table');
         $dataTable->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));

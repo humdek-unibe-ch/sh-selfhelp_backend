@@ -17,7 +17,7 @@ use App\Service\Core\LookupService;
 use App\Service\Core\UserClock;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /**
  * A person who moves to another timezone (contract C5, step 14, F104; P3-A11): a job planned for 07:00 local time follows
@@ -26,6 +26,7 @@ use Symfony\Bridge\PhpUnit\ClockMock;
  */
 final class TimezoneMoveKindTest extends QaKernelTestCase
 {
+    use ClockSensitiveTrait;
     use InteractsWithActionPlanning;
 
     public function testAMoveChangesTheSevenOClockJobAndNotTheJobAfterTwoHours(): void
@@ -78,16 +79,10 @@ final class TimezoneMoveKindTest extends QaKernelTestCase
         self::assertSame('Europe/Zurich', $this->scheduleOf($after['qa_job_qamovelater0001'])['timezone'] ?? null, 'The relative job was not touched at all.');
     }
 
-    protected function tearDown(): void
-    {
-        ClockMock::withClockMock(false);
-        parent::tearDown();
-    }
-
     public function testAMoveReadsTheSameClockAsThePlannerAndTheRunner(): void
     {
         // A clock in the past: the job is in the future of the platform's clock, but not of the wall clock (F447).
-        ClockMock::withClockMock((int) strtotime('2026-01-15 08:00:00 UTC'));
+        static::mockTime('@' . (int) strtotime('2026-01-15 08:00:00 UTC'));
         [$userId, $actionId] = $this->plannedMorningJob('move.clock', false);
         $before = $this->morningDate($actionId);
 
@@ -100,7 +95,7 @@ final class TimezoneMoveKindTest extends QaKernelTestCase
 
     public function testATestParticipantsJobThatIsDueOnTheirClockStays(): void
     {
-        ClockMock::withClockMock((int) strtotime('2026-01-15 08:00:00 UTC'));
+        static::mockTime('@' . (int) strtotime('2026-01-15 08:00:00 UTC'));
         [$userId, $actionId] = $this->plannedMorningJob('move.testclock', true);
         $before = $this->morningDate($actionId);
         // Two days ahead on their clock, the 07:00 job of tomorrow is already due for them (contract C11).

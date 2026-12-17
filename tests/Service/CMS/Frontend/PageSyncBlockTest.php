@@ -17,15 +17,12 @@ use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\PageVersionService;
 use App\Service\Core\LookupService;
-use App\Service\Core\VariableResolverService;
-use App\Service\Sync\ClockBoundaries;
 use App\Service\Sync\PageTableReadIndex;
 use App\Tests\Support\Factories\DataGridFactory;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
-use Symfony\Bridge\PhpUnit\Attribute\TimeSensitive;
-use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
@@ -37,15 +34,14 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
  * used in a way that cannot be bounded. The server's cache never keeps a page
  * beyond that moment.
  *
- * The clock is frozen with ClockMock (the bridge mocks `time()` and `date()` for
- * code in `App\`); ClockMock does not reach `new \DateTime('now')`.
+ * The clock is frozen with {@see ClockSensitiveTrait}.
  */
 #[PhpUnitGroup('sync')]
 #[PhpUnitGroup('time-sensitive')]
-#[TimeSensitive(ClockBoundaries::class)]
-#[TimeSensitive(VariableResolverService::class)]
 final class PageSyncBlockTest extends QaWebTestCase
 {
+    use ClockSensitiveTrait;
+
     private const KEYWORD_PREFIX = 'qa_syncblock_';
     private const LANGUAGE_ID = 1;
 
@@ -64,12 +60,6 @@ final class PageSyncBlockTest extends QaWebTestCase
         );
         $this->grid = new DataGridFactory($em->getConnection());
         $this->service(PageTableReadIndex::class)->invalidate();
-    }
-
-    protected function tearDown(): void
-    {
-        ClockMock::withClockMock(false);
-        parent::tearDown();
     }
 
     public function testAPageWithoutClockOrTablesHasNoValidUntilAndDependsOnItselfAndTheGlobalValues(): void
@@ -246,7 +236,7 @@ final class PageSyncBlockTest extends QaWebTestCase
     private function at(string $local): int
     {
         $moment = $this->localMoment($local);
-        ClockMock::withClockMock($moment);
+        static::mockTime('@' . $moment);
 
         return $moment;
     }
