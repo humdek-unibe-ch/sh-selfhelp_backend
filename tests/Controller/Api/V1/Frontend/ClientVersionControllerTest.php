@@ -47,11 +47,24 @@ final class ClientVersionControllerTest extends QaWebTestCase
 
     public function testRefusalComesBeforeMaintenance(): void
     {
-        $this->withEnvironment('TPFWB_MAINTENANCE_MODE', 'true', function (): void {
+        $dir = self::getContainer()->getParameter('kernel.project_dir');
+        self::assertIsString($dir);
+        $lock = $dir . '/var/maintenance_mode.lock';
+        $backup = is_file($lock) ? (string) file_get_contents($lock) : null;
+        try {
+            file_put_contents($lock, "{\"message\":\"qa\",\"since\":\"2027-03-01T00:00:00+00:00\",\"updated_by\":\"qa\"}\n");
             $this->assertEnvelopeError($this->jsonRequest('GET', self::ADMIN_PAGES, token: $this->loginAsQaAdmin()), 503);
             $this->assertUpdateRequired(self::ADMIN_PAGES);
             $this->assertUpdateRequired(self::LANGUAGES);
-        });
+        } finally {
+            if ($backup === null) {
+                if (is_file($lock)) {
+                    unlink($lock);
+                }
+            } else {
+                file_put_contents($lock, $backup);
+            }
+        }
     }
 
     public function testHealthAndCorsPreflightRemainReachableWithoutAVersion(): void

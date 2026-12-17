@@ -35,6 +35,7 @@ final class LiveLanguageGuardTest extends TestCase
         'Service/CMS/FormList/FormListContextResolver.php' => 'Locale by id after the language was resolved.',
         'Service/CMS/Translation/Exchange/TranslationExportService.php' => 'Locale by id after the language was resolved.',
         'DataFixtures/Test/QaAccessPersonaFixture.php' => 'Test fixture seeds; not a product reader.',
+        'Service/Revision/Kind/LanguageRevisionAdapter.php' => 'The language journal records a marked row too; identity of stored data names every row (D267).',
     ];
 
     /**

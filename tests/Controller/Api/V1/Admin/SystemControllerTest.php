@@ -381,11 +381,11 @@ final class SystemControllerTest extends QaWebTestCase
             $this->jsonRequest('GET', self::BASE . '/maintenance', null, $this->loginAsQaAdmin())
         );
 
-        foreach (['enabled', 'forced_by_env', 'message', 'since', 'updated_by', 'safe_mode'] as $key) {
+        foreach (['enabled', 'message', 'since', 'updated_by', 'safe_mode'] as $key) {
             self::assertArrayHasKey($key, $data, "Maintenance state must expose '{$key}'.");
         }
+        self::assertSame(['enabled', 'message', 'since', 'updated_by', 'safe_mode'], array_keys($data));
         self::assertIsBool($data['enabled']);
-        self::assertIsBool($data['forced_by_env']);
         self::assertIsBool($data['safe_mode']);
     }
 

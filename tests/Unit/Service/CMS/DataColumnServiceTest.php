@@ -11,18 +11,16 @@ namespace App\Tests\Unit\Service\CMS;
 
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\Effective\FormInputValidator;
-use App\Service\CMS\FormFieldKeyResolver;
 use App\Tests\Support\AssertsServiceRefusal;
-use Doctrine\ORM\EntityManagerInterface;
-use PHPUnit\Framework\TestCase;
+use App\Tests\Support\QaKernelTestCase;
 
-final class DataColumnServiceTest extends TestCase
+final class DataColumnServiceTest extends QaKernelTestCase
 {
     use AssertsServiceRefusal;
 
     public function testGeneratedOptionLabelKeysFailValidationInsteadOfBeingSilentlyDropped(): void
     {
-        $service = $this->service();
+        $service = $this->columns();
 
         self::assertRefused(
             static fn () => $service->assertValidFieldData([
@@ -36,7 +34,7 @@ final class DataColumnServiceTest extends TestCase
 
     public function testGeneratedMultiOptionLabelKeyIsReserved(): void
     {
-        $service = $this->service();
+        $service = $this->columns();
 
         self::assertTrue($service->isReservedKey('_tags_labels'));
         self::assertSame([], $service->filterFieldData(['_tags_labels' => 'Release, Notice']));
@@ -44,7 +42,7 @@ final class DataColumnServiceTest extends TestCase
 
     public function testContentRefIsReservedLikeTheOtherRowMetadataKeys(): void
     {
-        $service = $this->service();
+        $service = $this->columns();
 
         // `content_ref` is the record's version reference, shown next to `record_id`; a form input or
         // plugin field of that name must never become a column, a form value or a stored cell.
@@ -55,11 +53,11 @@ final class DataColumnServiceTest extends TestCase
         }
     }
 
-    private function service(): DataColumnService
+    private function columns(): DataColumnService
     {
-        return new DataColumnService(
-            $this->createStub(EntityManagerInterface::class),
-            $this->createStub(FormFieldKeyResolver::class),
-        );
+        $service = $this->service(DataColumnService::class);
+        self::assertInstanceOf(DataColumnService::class, $service);
+
+        return $service;
     }
 }

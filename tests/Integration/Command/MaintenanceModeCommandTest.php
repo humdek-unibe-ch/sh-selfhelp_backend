@@ -73,7 +73,7 @@ final class MaintenanceModeCommandTest extends KernelTestCase
         $state = json_decode(trim($tester->getDisplay()), true, 512, \JSON_THROW_ON_ERROR);
         self::assertIsArray($state);
         self::assertFalse($state['enabled']);
-        self::assertArrayHasKey('forced_by_env', $state);
+        self::assertSame(['enabled', 'message', 'since', 'updated_by'], array_keys($state));
         self::assertArrayHasKey('message', $state);
         self::assertArrayHasKey('since', $state);
         self::assertArrayHasKey('updated_by', $state);

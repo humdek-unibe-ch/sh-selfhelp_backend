@@ -18,10 +18,10 @@ use PHPUnit\Framework\Attributes\Group;
  * Slice B6).
  *
  * Asserts the operational contract the admin UI consumes: a complete status
- * payload, a validated settings update (incl. the `interval_seconds >= 60`
- * guard), the enable/disable toggle, and a "run due jobs now" that returns both
- * the run summary and the refreshed status. Runs as the seeded qa.admin persona;
- * DAMA rolls back the settings/run-history rows after each test.
+ * payload, a validated settings update of the four CMS keys, the enable/disable
+ * toggle, and a "run due jobs now" that returns both the run summary and the
+ * refreshed status. Runs as the seeded qa.admin persona; DAMA rolls back the
+ * settings/run-history rows after each test.
  */
 #[Group('security')]
 final class AdminScheduledJobRunnerControllerTest extends QaWebTestCase
@@ -39,7 +39,9 @@ final class AdminScheduledJobRunnerControllerTest extends QaWebTestCase
         }
         self::assertIsArray($data['settings']);
         self::assertArrayHasKey('enabled', $data['settings']);
-        self::assertArrayHasKey('interval_seconds', $data['settings']);
+        self::assertArrayHasKey('tick_seconds', $data['settings']);
+        self::assertArrayHasKey('concurrency', $data['settings']);
+        self::assertArrayHasKey('limit_per_run', $data['settings']);
         self::assertIsArray($data['queue']);
         self::assertArrayHasKey('due_queued_count', $data['queue']);
         self::assertIsArray($data['health']);
@@ -51,8 +53,6 @@ final class AdminScheduledJobRunnerControllerTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('PUT', self::BASE . '/settings', [
                 'enabled' => true,
-                'interval_seconds' => 120,
-                'max_jobs_per_run' => 25,
                 'lock_ttl_seconds' => 180,
                 'stale_running_after_seconds' => 600,
                 'retention_max_runs' => 1000,
@@ -60,18 +60,15 @@ final class AdminScheduledJobRunnerControllerTest extends QaWebTestCase
         );
 
         self::assertIsArray($data['settings']);
-        self::assertSame(120, $data['settings']['interval_seconds']);
-        self::assertSame(25, $data['settings']['max_jobs_per_run']);
         self::assertSame(180, $data['settings']['lock_ttl_seconds']);
         self::assertSame(1000, $data['settings']['retention_max_runs'], 'Issue #34: retention is a persisted runner setting.');
         self::assertTrue($data['settings']['enabled']);
     }
 
-    public function testUpdateSettingsRejectsTooSmallInterval(): void
+    public function testUpdateSettingsRejectsATickKey(): void
     {
-        // interval_seconds minimum is 60 (scheduler mode).
         $this->assertEnvelope400(
-            $this->jsonRequest('PUT', self::BASE . '/settings', ['interval_seconds' => 5], $this->loginAsQaAdmin())
+            $this->jsonRequest('PUT', self::BASE . '/settings', ['lock_ttl_seconds' => 0], $this->loginAsQaAdmin())
         );
     }
 

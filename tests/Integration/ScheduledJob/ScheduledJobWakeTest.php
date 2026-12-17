@@ -24,6 +24,7 @@ use App\Service\Core\ScheduledJobWakeSignal;
 use App\Tests\Support\Plugin\QaPlatformPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -37,6 +38,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  *
  * The list of a test run is named after its database token, so a parallel run never shares it.
  */
+#[Group('alone')] // it measures time: split-tests.py runs it with nothing beside it
 final class ScheduledJobWakeTest extends QaKernelTestCase
 {
     private ScheduledJobWakeSignal $wake;
@@ -172,23 +174,19 @@ final class ScheduledJobWakeTest extends QaKernelTestCase
 
     // -- the tick after a wake -------------------------------------------------------------
 
-    public function testAWokenTickSkipsTheIntervalGate(): void
+    public function testATickAfterARunTakesADueNowJob(): void
     {
         $this->installPlugin();
         $runner = $this->service(ScheduledJobRunnerService::class);
         self::assertSame(ScheduledJobRunnerRun::STATUS_SUCCEEDED, $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER)->status);
 
-        // A job that is due at once, created right after a run: the tick that follows its wake-up must not wait for the interval.
+        // A job that is due at once, created right after a run: the next tick takes it; there is no interval gate.
         $id = $this->queue()->queueNow(QaPlatformPluginFixture::PLUGIN_ID, QaPlatformPluginFixture::SWEEP_JOB, [], null);
 
-        $gated = $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER);
-        self::assertSame(ScheduledJobRunnerRun::STATUS_SKIPPED_INTERVAL, $gated->status, 'An ordinary tick right after a run waits for its interval.');
-        self::assertSame(0, $gated->attemptedCount);
-
-        $woken = $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, woken: true);
-        self::assertSame(ScheduledJobRunnerRun::STATUS_SUCCEEDED, $woken->status);
-        self::assertSame(1, $woken->attemptedCount, 'The woken tick took the job at once.');
-        self::assertSame(1, $woken->doneCount);
+        $tick = $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER);
+        self::assertSame(ScheduledJobRunnerRun::STATUS_SUCCEEDED, $tick->status, 'An ordinary tick always runs.');
+        self::assertSame(1, $tick->attemptedCount, 'The next tick took the job at once.');
+        self::assertSame(1, $tick->doneCount);
         self::assertSame(
             'done',
             $this->connection->fetchOne('SELECT st.lookup_code FROM scheduled_jobs sj INNER JOIN lookups st ON st.id = sj.id_job_status WHERE sj.id = :id', ['id' => $id]),

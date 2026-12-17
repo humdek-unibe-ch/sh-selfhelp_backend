@@ -34,7 +34,7 @@ final class AdminScheduledJobRunnerPermissionTest extends QaWebTestCase
 
     public function testRunnerSettingsIsForbiddenForNonAdmins(): void
     {
-        $this->assertForbiddenForNonAdmins('PUT', self::BASE . '/settings', ['interval_seconds' => 120]);
+        $this->assertForbiddenForNonAdmins('PUT', self::BASE . '/settings', ['lock_ttl_seconds' => 180]);
     }
 
     public function testRunnerEnableIsForbiddenForNonAdmins(): void

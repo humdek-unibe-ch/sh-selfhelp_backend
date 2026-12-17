@@ -15,15 +15,12 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Coverage for the canonical `tpfwb:safe-mode` command (plan §9 "Unified
- * safe-mode"): it must be DI-wired, report the effective state (including the
- * `TPFWB_DISABLE_PLUGINS` env hard switch), and refuse contradictory flags.
+ * Coverage for the canonical `tpfwb:safe-mode` command: it must be DI-wired,
+ * report the lock-file state, and refuse contradictory flags.
  *
  * These assertions are deliberately side-effect-free: they exercise the status
- * (no-flag) path, the env-forced reporting branch, and the mutual-exclusion
- * guard — none of which write the safe-mode lock or regenerate the plugin
- * bundles file. Enable/disable execution is the same mechanism already covered
- * by the plugin safe-mode service.
+ * (no-flag) path and the mutual-exclusion guard — none of which write the
+ * safe-mode lock or regenerate the plugin bundles file.
  */
 final class SafeModeCommandTest extends KernelTestCase
 {
@@ -33,12 +30,6 @@ final class SafeModeCommandTest extends KernelTestCase
     {
         $this->application = new Application(self::bootKernel());
         $this->application->setAutoExit(false);
-    }
-
-    protected function tearDown(): void
-    {
-        unset($_ENV['TPFWB_DISABLE_PLUGINS'], $_SERVER['TPFWB_DISABLE_PLUGINS']);
-        parent::tearDown();
     }
 
     /**
@@ -54,24 +45,10 @@ final class SafeModeCommandTest extends KernelTestCase
 
     public function testStatusPathReportsStateWithoutMutating(): void
     {
-        unset($_ENV['TPFWB_DISABLE_PLUGINS'], $_SERVER['TPFWB_DISABLE_PLUGINS']);
-
         $tester = $this->runConsole();
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertStringContainsString('Safe mode is currently', $tester->getDisplay());
-    }
-
-    public function testStatusReportsEnvForcedSafeMode(): void
-    {
-        $_ENV['TPFWB_DISABLE_PLUGINS'] = 'true';
-
-        $tester = $this->runConsole();
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        $output = $tester->getDisplay();
-        self::assertStringContainsString('ENABLED', $output);
-        self::assertStringContainsString('forced by TPFWB_DISABLE_PLUGINS', $output);
     }
 
     public function testContradictoryFlagsAreRefusedBeforeAnyMutation(): void

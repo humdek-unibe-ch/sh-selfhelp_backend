@@ -16,6 +16,9 @@ use App\Service\CMS\Admin\AdminAssetFolderService;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\AssetFolderRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -40,8 +43,22 @@ final class RecordingAssetFolderService extends AdminAssetFolderService
         AssetAccessService $accessService,
         DeletedMarker $deletedMarker,
         UserContextService $userContext,
+        RevisionRecorder $recorder,
+        AssetFolderRevisionAdapter $folderAdapter,
+        RevisionHistoryService $revisionHistory,
     ) {
-        parent::__construct($assetRepository, $watched, $transactionService, $cache, $accessService, $deletedMarker, $userContext);
+        parent::__construct(
+            $assetRepository,
+            $watched,
+            $transactionService,
+            $cache,
+            $accessService,
+            $deletedMarker,
+            $userContext,
+            $recorder,
+            $folderAdapter,
+            $revisionHistory,
+        );
     }
 
     public function invalidateAssetLists(): void
