@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-12 (generation and statistics counters use Redis `INCR` through `CacheCounters`, task `2026-12-11-database-fixes` P3); 2026-12-08 (this page is the one home of the usage guide; the stale guide in the `CacheService` docblocks, which named methods that do not exist such as `withUser()`, was removed, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the user cache examples are the code of `AdminUserReader`, `AdminUserService`, `AdminUserMembershipService` and `AdminUserCacheInvalidator` after the split of `AdminUserService`); 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
+Last verified: 2026-12-16 (the marked-asset published-page lookup is a pages list entry with the asset scope, F370; `POST /admin/cache/api-routes/clear` also drops the compiled router files; `prefix_seed` comes from `CACHE_PREFIX_SEED`); 2026-12-12 (generation and statistics counters use Redis `INCR` through `CacheCounters`, task `2026-12-11-database-fixes` P3); 2026-12-08 (this page is the one home of the usage guide; the stale guide in the `CacheService` docblocks, which named methods that do not exist such as `withUser()`, was removed, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the user cache examples are the code of `AdminUserReader`, `AdminUserService`, `AdminUserMembershipService` and `AdminUserCacheInvalidator` after the split of `AdminUserService`); 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -44,7 +44,7 @@ Categories are constants on `CacheService` (`CATEGORY_*`): `pages`, `users`, `se
 
 ### Cache Configuration
 
-`CacheService` takes a `TagAwareCacheInterface` (autowired; the application cache on Redis, `REDIS_URL`, configured in `config/packages/cache.yaml`), an optional logger, the registered plugin resource types (for `withResourceScope()`), the plugin cache categories, and `CacheCounters` (last argument; Redis-backed in the container, in-memory when unit tests `new` the service). Services inject `CacheService` by autowiring; nothing has to be configured per service.
+`CacheService` takes a `TagAwareCacheInterface` (autowired; the application cache on Redis, `REDIS_URL`, configured in `config/packages/cache.yaml`), an optional logger, the registered plugin resource types (for `withResourceScope()`), the plugin cache categories, and `CacheCounters` (last argument; Redis-backed in the container, in-memory when unit tests `new` the service). Services inject `CacheService` by autowiring; nothing has to be configured per service. The Symfony cache `prefix_seed` is `%env(CACHE_PREFIX_SEED)%` (default `tpfwb_<environment>`). The test environment stores filesystem pools under `%kernel.cache_dir%/pools` plus `TEST_TOKEN`, and the compiled prefix is `tpfwb_test` plus that token.
 
 Generation and statistics counters live on the same Redis as the application cache, under the key prefix `tpfwb.cache_counters.prefix` (`tpfwb:cache_counters:`; under `when@test` it becomes `tpfwb:cache_counters:test{TEST_TOKEN}:` so parallel test databases never share counters). They are not a second cache: only integer `INCR` / `GET` / `DEL`.
 
@@ -178,8 +178,16 @@ $pageContent = $this->cache
     ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
     ->getItem('page_content', fn() => $this->buildPageContent($pageId, $userId));
 
+// Whether a marked asset is shown by a live published page (F370)
+$shown = $this->cache
+    ->withCategory(CacheService::CATEGORY_PAGES)
+    ->withEntityScope(CacheService::ENTITY_SCOPE_ASSET, $assetId)
+    ->getList('shown_by_published_page', fn () => $this->assetRepository->isShownByPublishedPage($uuid));
+
 // When the page changes, invalidate ALL cache depending on this page
 $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
+// A publish or an unpublish also drops the pages lists, so the shown-by-page answer is recomputed
+$this->cache->withCategory(CacheService::CATEGORY_PAGES)->invalidateAllListsInCategory();
 
 // When user permissions change, invalidate ALL cache depending on this user
 $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
@@ -750,7 +758,7 @@ $actionStats = $this->cache->getStats(CacheService::CATEGORY_ACTIONS);
 - `POST /admin/cache/clear/all` (`admin.cache.clear`) - clear every category
 - `POST /admin/cache/clear/category` (`admin.cache.clear`) - clear one category
 - `POST /admin/cache/clear/user` (`admin.cache.clear`) - clear the caches of one user
-- `POST /admin/cache/api-routes/clear` (`admin.cache.clear`) - clear the API routes cache
+- `POST /admin/cache/api-routes/clear` (`admin.cache.clear`) - clear the API routes cache and the compiled router files
 - `POST /admin/cache/stats/reset` (`admin.cache.manage`) - reset the statistics
 
 ## Key CacheService Benefits
