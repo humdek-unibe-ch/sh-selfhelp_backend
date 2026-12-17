@@ -155,8 +155,18 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
         $update = $this->hub->getUpdates()[0];
         self::assertSame([$this->topic(QaPlatformPluginFixture::TOPIC, $userId)], $update->getTopics());
         self::assertTrue($update->isPrivate(), 'An update for one user is never public.');
-        self::assertSame('{"percent":50}', $update->getData());
-        self::assertSame(QaPlatformPluginFixture::TOPIC, $update->getType());
+        self::assertSame(
+            json_encode(
+                [
+                    'pluginId' => QaPlatformPluginFixture::PLUGIN_ID,
+                    'event' => QaPlatformPluginFixture::TOPIC,
+                    'payload' => ['percent' => 50],
+                ],
+                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+            ),
+            $update->getData(),
+        );
+        self::assertSame('plugin', $update->getType());
 
         // The very topic the update went to is the one the token of that user holds.
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::EVENTS, null, $this->loginAsQaUser()));

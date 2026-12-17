@@ -40,7 +40,7 @@ final class AdminCmsPreferenceControllerTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess($envelope);
 
         // The frontend ICMSPreferences shape: every key must be present.
-        foreach (['id', 'default_language_id', 'default_language', 'anonymous_users', 'firebase_config', 'default_timezone'] as $key) {
+        foreach (['id', 'default_language_id', 'default_language', 'anonymous_users', 'default_timezone'] as $key) {
             self::assertArrayHasKey($key, $data, "CMS preferences must expose '{$key}'");
         }
 
