@@ -99,10 +99,27 @@
                     },
                     "required": ["depends_on", "valid_until"],
                     "additionalProperties": false
+                },
+                "activity": {
+                    "type": "object",
+                    "description": "Whether this caller may record this page (D321). `track` is false in an editor's preview and when the page is served as its draft.",
+                    "properties": {
+                        "track": {
+                            "type": "boolean",
+                            "description": "True only when the caller is tracked and layer 4 allows this page, and the published version is served."
+                        },
+                        "page_ref": {
+                            "type": "string",
+                            "pattern": "^page:[0-9]+@(v[0-9]+|draft)$",
+                            "description": "The page version this payload is: page:<id>@v<n> for a published page, page:<id>@draft for a draft."
+                        }
+                    },
+                    "required": ["track", "page_ref"],
+                    "additionalProperties": false
                 }
             },
             "required": [
-                "page", "sync"
+                "page", "sync", "activity"
             ]
         }
     },

@@ -11,6 +11,7 @@ namespace App\Service\CMS\Admin;
 
 use App\Exception\ServiceException;
 use App\Service\Action\ActionBlinding;
+use App\Service\Activity\ActivityTimelineSource;
 use App\Service\CMS\Admin\Timeline\JobTimelineSource;
 use App\Service\CMS\Admin\Timeline\MembershipTimelineSource;
 use App\Service\CMS\Admin\Timeline\RecordTimelineSource;
@@ -49,6 +50,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class AdminUserTimelineService
 {
     private const PERM_JOB_READ = 'admin.scheduled_job.read';
+    private const PERM_ACTIVITY_READ = 'admin.activity.read';
 
     public function __construct(
         private readonly Connection $connection,
@@ -60,6 +62,7 @@ final class AdminUserTimelineService
         private readonly MembershipTimelineSource $memberships,
         private readonly TriggerTimelineSource $triggers,
         private readonly JobTimelineSource $jobs,
+        private readonly ActivityTimelineSource $activity,
         private readonly TimelineLinker $linker,
     ) {
     }
@@ -97,6 +100,9 @@ final class AdminUserTimelineService
                 ...$this->memberships->collect($userId, $window, $viewer),
                 ...$this->triggers->collect($userId, $window, $viewer),
                 ...$this->jobs->collect($userId, $window, $viewer),
+                ...($this->holdings->holdsPermission($callerId, self::PERM_ACTIVITY_READ)
+                    ? $this->activity->collect($userId, $window, $viewer)
+                    : []),
             ]
             : $this->eventsOfAction($userId, $window->actionId, $window, $viewer);
 

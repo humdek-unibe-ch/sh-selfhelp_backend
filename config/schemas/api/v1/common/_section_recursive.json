@@ -63,6 +63,10 @@
             "type": ["integer", "null"],
             "description": "Debug flag for the section"
         },
+        "track_clicks": {
+            "type": "boolean",
+            "description": "True when this section records completed clicks and click tracking is on for the caller. Absent otherwise."
+        },
         "data_config": {
             "type": ["array", "null"],
             "description": "The parsed data configuration of the section: a list of configuration objects, or null when the section has none. Only sent for a section with debug on.",

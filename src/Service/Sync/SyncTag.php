@@ -27,13 +27,15 @@ final class SyncTag
     public const TEXTS = 'texts';
     /** The list of things that need attention (failed plans and deliveries, paused overdue jobs; contract C13). */
     public const ATTENTION = 'attention';
+    /** Activity tracking settings changed: clients read user data and the open page again (D321). */
+    public const ACTIVITY = 'activity';
 
     /**
      * The only tag shapes that may appear in a notice. `res:<type>:<id>` is an
      * item of a plugin resource type (contract C1); whether the type is
      * registered is checked where the tag is built, not here.
      */
-    public const PATTERN = '/^(acl|navigation|global_values|texts|attention|page:\d+|page_draft:\d+|page_lock:\d+|table:\d+|section:\d+|asset:\d+|res:[a-z][a-z0-9_]{1,63}:\d+)$/';
+    public const PATTERN = '/^(acl|navigation|global_values|texts|attention|activity|page:\d+|page_draft:\d+|page_lock:\d+|table:\d+|section:\d+|asset:\d+|res:[a-z][a-z0-9_]{1,63}:\d+)$/';
 
     private function __construct()
     {

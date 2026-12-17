@@ -21,6 +21,10 @@ use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Activity\ActivityPolicy;
+use App\Service\Activity\ActivitySettingsService;
+use App\Service\CMS\Common\SectionSettings;
+use App\Service\CMS\Effective\PageContentRefService;
 use App\Service\Sync\ClockBoundaries;
 use App\Service\Sync\PageResourceScanner;
 use App\Service\Sync\PageTableScanner;
@@ -59,6 +63,10 @@ class PageService extends BaseService
         private readonly PageServeTimeAdditions $additions,
         private readonly PageTextReader $pageTexts,
         private readonly RequestLanguage $requestLanguage,
+        private readonly ActivityPolicy $activityPolicy,
+        private readonly ActivitySettingsService $activitySettings,
+        private readonly PageContentRefService $pageContentRefs,
+        private readonly UserContextService $userContext,
     ) {
     }
 
@@ -425,8 +433,66 @@ class PageService extends BaseService
             ),
         );
         $pageData['sync'] = $this->syncBlock($page, $servesPublished, $served['valid_until'], $resolverDependsOn);
+        $this->addActivityAfterCache($pageData, $page, $servesPublished);
 
         return $pageData;
+    }
+
+    /**
+     * Per-caller activity keys, added after the page cache (rule 3.8): `activity` next to `sync`,
+     * and `track_clicks` only when click tracking is on for this caller.
+     *
+     * @param array<string, mixed> $pageData
+     */
+    private function addActivityAfterCache(array &$pageData, \App\Entity\Page $page, bool $servesPublished): void
+    {
+        $user = $this->userContextAwareService->getCurrentUser();
+        $decision = $this->activityPolicy->decide($user, $this->userContext->isImpersonating());
+        $settings = $this->activitySettings->current();
+        $effective = $servesPublished
+            ? $this->effectivePages->forPage($page, false)
+            : $this->effectivePages->draftOf($page);
+        $pageRef = $this->pageContentRefs->forEffective($effective);
+        $published = str_ends_with($pageRef, '@draft') ? false : true;
+        $track = $published && $decision->tracked && $this->activityPolicy->pageTracked((int) $page->getId(), $settings);
+
+        $pageData['activity'] = [
+            'track' => $track,
+            'page_ref' => $pageRef,
+        ];
+
+        if (isset($pageData['page']) && is_array($pageData['page'])) {
+            $pageNode = $pageData['page'];
+            if (isset($pageNode['sections']) && is_array($pageNode['sections'])) {
+                $pageNode['sections'] = $this->stripTrackClicks($pageNode['sections'], $decision->click);
+                $pageData['page'] = $pageNode;
+            }
+        }
+    }
+
+    /**
+     * @param array<mixed> $sections
+     * @return array<mixed>
+     */
+    private function stripTrackClicks(array $sections, bool $clickOn): array
+    {
+        foreach ($sections as $index => $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            $flag = $section[SectionSettings::TRACK_CLICKS] ?? null;
+            if ($clickOn && ($flag === true || $flag === 1 || $flag === '1')) {
+                $section[SectionSettings::TRACK_CLICKS] = true;
+            } else {
+                unset($section[SectionSettings::TRACK_CLICKS]);
+            }
+            if (isset($section['children']) && is_array($section['children'])) {
+                $section['children'] = $this->stripTrackClicks($section['children'], $clickOn);
+            }
+            $sections[$index] = $section;
+        }
+
+        return $sections;
     }
 
     /**

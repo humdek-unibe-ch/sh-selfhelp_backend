@@ -214,6 +214,7 @@ class AdminGroupService extends BaseService
             $group->setDescription($this->asString($groupData['description'] ?? ''));
             $group->setRequires2fa((bool) ($groupData['requires_2fa'] ?? false));
             $group->setAddToNewPages((bool) ($groupData['add_to_new_pages'] ?? false));
+            $group->setTrackActivity((bool) ($groupData['track_activity'] ?? false));
 
             $this->entityManager->persist($group);
             $this->entityManager->flush();
@@ -304,6 +305,9 @@ class AdminGroupService extends BaseService
             }
             if (isset($groupData['add_to_new_pages'])) {
                 $group->setAddToNewPages((bool) $groupData['add_to_new_pages']);
+            }
+            if (isset($groupData['track_activity'])) {
+                $group->setTrackActivity((bool) $groupData['track_activity']);
             }
 
             $this->entityManager->flush();
@@ -534,6 +538,7 @@ class AdminGroupService extends BaseService
             'description' => $group->getDescription(),
             'requires_2fa' => $group->isRequires2fa(),
             'add_to_new_pages' => $group->isAddToNewPages(),
+            'track_activity' => $group->isTrackActivity(),
             'users_count' => $group->getUsersGroups()->count(),
             'users' => array_map(function (UsersGroup $ug) {
                 $user = $ug->getUser();

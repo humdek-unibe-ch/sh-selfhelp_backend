@@ -26,6 +26,8 @@ enum TimelineKind: string
     case JobSkipped = 'job_skipped';
     case JobCancelled = 'job_cancelled';
     case JobConverted = 'job_converted';
+    case JobOpened = 'job_opened';
+    case Activity = 'activity';
     case TriggerSkipped = 'trigger_skipped';
     case GroupJoined = 'group_joined';
     case GroupLeft = 'group_left';
@@ -42,7 +44,7 @@ enum TimelineKind: string
     public function isAutomation(): bool
     {
         return match ($this) {
-            self::JobPlanned, self::JobSent, self::JobFailed, self::JobSkipped, self::JobCancelled, self::JobConverted, self::TriggerSkipped => true,
+            self::JobPlanned, self::JobSent, self::JobFailed, self::JobSkipped, self::JobCancelled, self::JobConverted, self::JobOpened, self::TriggerSkipped => true,
             default => false,
         };
     }

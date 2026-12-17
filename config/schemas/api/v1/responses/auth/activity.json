@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "User Activity Decision",
+  "description": "What the signed-in caller is told about participant activity (D321)",
+  "type": "object",
+  "properties": {
+    "tracked": {
+      "type": "boolean",
+      "description": "True when layers 1 to 3 allow this caller and the request is not an impersonation"
+    },
+    "kinds": {
+      "type": "object",
+      "properties": {
+        "page_view": { "type": "boolean" },
+        "click": { "type": "boolean" }
+      },
+      "required": ["page_view", "click"],
+      "additionalProperties": false
+    },
+    "choice": {
+      "type": "string",
+      "enum": ["none", "opt_in", "opt_out"],
+      "description": "The instance personal-choice setting"
+    },
+    "share": {
+      "type": ["boolean", "null"],
+      "description": "Whether this person shares; null for a guest"
+    }
+  },
+  "required": ["tracked", "kinds", "choice", "share"],
+  "additionalProperties": false
+}

@@ -143,9 +143,12 @@
             "required": ["id", "name", "description"],
             "additionalProperties": false
           }
+        },
+        "activity": {
+          "$ref": "activity.json"
         }
       },
-      "required": ["id", "email", "name", "user_name", "blocked", "acl_version", "acl_stamp", "receives_notifications", "receives_emails", "language", "timezone", "roles", "permissions", "groups"],
+      "required": ["id", "email", "name", "user_name", "blocked", "acl_version", "acl_stamp", "receives_notifications", "receives_emails", "language", "timezone", "roles", "permissions", "groups", "activity"],
       "additionalProperties": false
     }
   },

@@ -25,6 +25,11 @@
       "default": false,
       "description": "Give this group `select` on every new public page automatically"
     },
+    "track_activity": {
+      "type": "boolean",
+      "default": false,
+      "description": "When the audience is tracked groups, members of this group may be tracked"
+    },
     "acls": {
       "$ref": "../../common/acl_array.json",
       "description": "Initial ACLs for the group"

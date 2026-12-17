@@ -183,6 +183,12 @@ final class ChangeNoticeService
         $this->notifier->notify([$this->topics->syncPublicTopic()], [SyncTag::TEXTS]);
     }
 
+    /** Activity tracking settings changed for everybody: clients read user data and the open page again (D321). */
+    public function activitySettingsChanged(): void
+    {
+        $this->notifier->notify([$this->topics->syncPublicTopic()], [SyncTag::ACTIVITY]);
+    }
+
     /** An asset was changed or removed (F121): the people who manage it. */
     public function assetChanged(int $assetId): void
     {

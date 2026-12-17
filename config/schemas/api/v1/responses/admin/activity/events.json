@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Activity events list",
+  "description": "One page of activity events the caller may read.",
+  "type": "object",
+  "allOf": [
+    { "$ref": "../../../common/_response_envelope.json" }
+  ],
+  "properties": {
+    "data": {
+      "type": "object",
+      "required": ["events", "pagination"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id", "user", "kind", "client_type", "client_version", "page",
+              "page_ref", "section_id", "started_at", "ended_at", "visible_ms", "job_id"
+            ],
+            "properties": {
+              "id": { "type": "integer", "minimum": 1 },
+              "user": {
+                "type": "object",
+                "required": ["id", "public_id", "label"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "public_id": { "type": "string" },
+                  "label": { "type": "string" }
+                },
+                "additionalProperties": false
+              },
+              "kind": { "type": "string", "enum": ["page_view", "click"] },
+              "client_type": { "type": "string", "enum": ["web", "mobile"] },
+              "client_version": { "type": ["string", "null"] },
+              "page": {
+                "type": "object",
+                "required": ["id", "keyword"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "keyword": { "type": "string" }
+                },
+                "additionalProperties": false
+              },
+              "page_ref": { "type": "string" },
+              "section_id": { "type": ["integer", "null"] },
+              "started_at": { "type": "string" },
+              "ended_at": { "type": ["string", "null"] },
+              "visible_ms": { "type": ["integer", "null"] },
+              "job_id": { "type": ["integer", "null"] }
+            },
+            "additionalProperties": false
+          }
+        },
+        "pagination": {
+          "type": "object",
+          "required": ["page", "pageSize", "totalCount", "totalPages", "hasNext", "hasPrevious"],
+          "properties": {
+            "page": { "type": "integer", "minimum": 1 },
+            "pageSize": { "type": "integer", "minimum": 1 },
+            "totalCount": { "type": "integer", "minimum": 0 },
+            "totalPages": { "type": "integer", "minimum": 0 },
+            "hasNext": { "type": "boolean" },
+            "hasPrevious": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["data"]
+}

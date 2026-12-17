@@ -276,4 +276,50 @@ class ProfileController extends AbstractController
             return $this->responseFormatter->formatError('account_delete_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.account_delete_failed');
         }
     }
+
+    /**
+     * Update whether the signed-in person shares activity.
+     *
+     * @route /auth/user/activity-preference
+     * @method PUT
+     */
+    public function updateActivityPreference(Request $request): JsonResponse
+    {
+        try {
+            $currentUser = $this->userContextService->getCurrentUser();
+            if (!$currentUser) {
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
+            }
+
+            $data = $this->validateRequest($request, 'requests/auth/activity_preference', $this->jsonSchemaValidationService);
+            $share = $this->asBoolField($data, 'share');
+
+            $this->profileService->setActivityChoice((int) $currentUser->getId(), $share);
+
+            $userData = $this->userDataService->getUserData($currentUser);
+            $activity = $userData['activity'] ?? null;
+            if (!is_array($activity)) {
+                throw ServiceException::keyed('activity_missing', 'server.profile.activity_missing', Response::HTTP_INTERNAL_SERVER_ERROR);
+            }
+
+            return $this->responseFormatter->formatSuccess(
+                $activity,
+                'responses/auth/activity',
+                Response::HTTP_OK,
+                true
+            );
+        } catch (RequestValidationException $e) {
+            throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            $this->logger->error('Update activity preference error', [
+                'exception' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+            return $this->responseFormatter->formatError('activity_preference_update_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.activity_preference_update_failed');
+        }
+    }
 }

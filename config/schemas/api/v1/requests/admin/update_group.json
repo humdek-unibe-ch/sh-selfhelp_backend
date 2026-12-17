@@ -23,6 +23,10 @@
       "type": "boolean",
       "description": "Give this group `select` on every new public page automatically"
     },
+    "track_activity": {
+      "type": "boolean",
+      "description": "When the audience is tracked groups, members of this group may be tracked"
+    },
     "acls": {
       "$ref": "../../common/acl_array.json",
       "description": "ACLs for the group"

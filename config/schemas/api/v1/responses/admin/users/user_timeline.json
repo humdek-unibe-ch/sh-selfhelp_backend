@@ -36,7 +36,8 @@
                     "type": "string",
                     "enum": [
                       "record_saved", "record_deleted", "record_restored", "record_excluded", "record_included",
-                      "job_planned", "job_sent", "job_failed", "job_skipped", "job_cancelled", "job_converted",
+                      "job_planned", "job_sent", "job_failed", "job_skipped", "job_cancelled", "job_converted", "job_opened",
+                      "activity",
                       "trigger_skipped",
                       "group_joined", "group_left", "role_added", "role_removed"
                     ]

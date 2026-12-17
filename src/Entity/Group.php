@@ -44,6 +44,13 @@ class Group
     private bool $addToNewPages = false;
 
     /**
+     * Members of this live group may be tracked when the activity audience is
+     * `tracked_groups` (D321).
+     */
+    #[ORM\Column(name: 'track_activity', type: 'boolean', options: ['default' => false])]
+    private bool $trackActivity = false;
+
+    /**
      * Opaque token that changes whenever what the group's members may see
      * changes (its page ACL). A group change bumps this one value instead of
      * every member's `users.acl_version`; the access stamp (`X-Acl-Stamp`)
@@ -149,6 +156,18 @@ class Group
     public function setAddToNewPages(bool $addToNewPages): static
     {
         $this->addToNewPages = $addToNewPages;
+
+        return $this;
+    }
+
+    public function isTrackActivity(): bool
+    {
+        return $this->trackActivity;
+    }
+
+    public function setTrackActivity(bool $trackActivity): static
+    {
+        $this->trackActivity = $trackActivity;
 
         return $this;
     }

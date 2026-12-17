@@ -31,6 +31,9 @@ final class RequestContext
     /** The header the clients send to say what they are: `web`, `mobile` or `mobile_and_web`. */
     public const CLIENT_TYPE_HEADER = 'X-Client-Type';
 
+    /** The header the clients send with the app or site version that reported an activity event. */
+    public const CLIENT_VERSION_HEADER = 'X-Client-Version';
+
     /** The header the web client sends with the host the visitor came from. */
     public const REFERRER_HOST_HEADER = 'X-Referrer-Host';
 
@@ -113,6 +116,17 @@ final class RequestContext
     public function clientType(): ?string
     {
         return $this->header(self::CLIENT_TYPE_HEADER);
+    }
+
+    /** The `X-Client-Version` header as sent. */
+    public function clientVersion(): ?string
+    {
+        $value = $this->header(self::CLIENT_VERSION_HEADER);
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return $value;
     }
 
     /**

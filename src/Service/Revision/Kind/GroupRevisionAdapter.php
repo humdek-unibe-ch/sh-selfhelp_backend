@@ -41,7 +41,7 @@ final class GroupRevisionAdapter extends SqlKindAdapter
     public function liveState(int $itemId): array
     {
         $row = $this->connection()->fetchAssociative(
-            'SELECT name, description, requires_2fa, add_to_new_pages FROM `groups` WHERE id = :id',
+            'SELECT name, description, requires_2fa, add_to_new_pages, track_activity FROM `groups` WHERE id = :id',
             ['id' => $itemId],
         );
         if ($row === false) {
@@ -53,6 +53,7 @@ final class GroupRevisionAdapter extends SqlKindAdapter
         $this->put($state, 'description', 'Description', $this->text($row['description']));
         $this->put($state, 'requires_2fa', 'Requires two-factor sign-in', $this->integer($row['requires_2fa']) === 1 ? '1' : '0');
         $this->put($state, 'add_to_new_pages', 'Added to new pages', $this->integer($row['add_to_new_pages']) === 1 ? '1' : '0');
+        $this->put($state, 'track_activity', 'Track activity', $this->integer($row['track_activity']) === 1 ? '1' : '0');
 
         $access = [];
         foreach ($this->connection()->fetchAllAssociative(

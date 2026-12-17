@@ -1339,3 +1339,171 @@ texts:
     required_placeholders: []
     defaults:
       en-GB: "Content unavailable"
+  - key: mobile.page.missing_keyword
+    format: text
+    audience: mobile
+    group: page
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Missing keyword"
+  - key: mobile.server.unreachable
+    format: text
+    audience: mobile
+    group: server
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cannot reach the selected server"
+  - key: mobile.preview.draft_banner
+    format: text
+    audience: mobile
+    group: preview
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Preview mode. This page shows draft content."
+  - key: mobile.page.open_on_web
+    format: text
+    audience: mobile
+    group: page
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Open on web"
+  - key: mobile.menu.open
+    format: text
+    audience: mobile
+    group: menu
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Open menu"
+  - key: mobile.menu.empty
+    format: text
+    audience: mobile
+    group: menu
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No menu pages."
+  - key: mobile.page.close
+    format: text
+    audience: mobile
+    group: page
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Close page"
+  - key: mobile.common.close
+    format: text
+    audience: mobile
+    group: common
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Close"
+  - key: mobile.common.loading
+    format: text
+    audience: mobile
+    group: common
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Loading"
+  - key: mobile.common.dismiss
+    format: text
+    audience: mobile
+    group: common
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Dismiss"
+  - key: mobile.list.before
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Before"
+  - key: mobile.list.after
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "After"
+  - key: mobile.list.value_shortened
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The value is shown shortened."
+  - key: mobile.list.version_changes
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "What this version changed"
+  - key: mobile.list.entry_after_version
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The entry after this version"
+  - key: mobile.list.files
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Files"
+  - key: mobile.list.entry_date
+    format: text
+    audience: mobile
+    group: list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry date"
+  - key: mobile.file.remove
+    format: text
+    audience: mobile
+    group: file
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Remove file"
+  - key: mobile.editor.nothing_to_preview
+    format: text
+    audience: mobile
+    group: editor
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Nothing to preview yet."
+  - key: mobile.video.no_source
+    format: text
+    audience: mobile
+    group: video
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No video source"
+  - key: mobile.error.generic
+    format: text
+    audience: mobile
+    group: error
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Something went wrong"

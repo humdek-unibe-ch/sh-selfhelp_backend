@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Update Activity Preference Response",
+  "description": "The user-data activity object after the preference is stored",
+  "allOf": [
+    { "$ref": "../common/_response_envelope.json" }
+  ],
+  "properties": {
+    "data": {
+      "$ref": "activity.json"
+    }
+  },
+  "required": ["data"]
+}

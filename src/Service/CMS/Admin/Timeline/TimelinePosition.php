@@ -26,6 +26,8 @@ final readonly class TimelinePosition
     public const RANK_JOB_PLANNED = 4;
     public const RANK_JOB_CONVERTED = 5;
     public const RANK_JOB_OUTCOME = 6;
+    public const RANK_JOB_OPENED = 7;
+    public const RANK_ACTIVITY = 8;
 
     private const CURSOR_PREFIX = 'v1';
 
@@ -65,7 +67,7 @@ final readonly class TimelinePosition
         $raw = base64_decode(strtr($cursor, '-_', '+/'), true);
         if ($raw === false
             || preg_match('/^' . self::CURSOR_PREFIX . '\.(\d{1,12})\.([1-9]\d?)\.(\d{1,18})\.(\d{1,6})$/', $raw, $match) !== 1
-            || (int) $match[2] > self::RANK_JOB_OUTCOME
+            || (int) $match[2] > self::RANK_ACTIVITY
         ) {
             throw new \InvalidArgumentException('The cursor is not one this timeline gave out.');
         }
