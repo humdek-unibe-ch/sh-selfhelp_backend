@@ -28,8 +28,9 @@ class CmsPreferenceService extends BaseService
     public const TPFWB_CMS_PREFERENCES_KEYWORD = 'tpfwb-cms-preferences';
     private const PF_DEFAULT_LANGUAGE_ID = 'default_language_id';
     private const PF_ANONYMOUS_USERS = 'anonymous_users';
-    private const PF_FIREBASE_CONFIG = 'firebase_config';
     private const PF_DEFAULT_TIMEZONE = 'default_timezone';
+    private const PF_REQUEST_LOG_RETENTION_DAYS = 'request_log_retention_days';
+    private const DEFAULT_REQUEST_LOG_RETENTION_DAYS = 90;
 
     public function __construct(
         private readonly PageRepository $pageRepository,
@@ -65,8 +66,8 @@ class CmsPreferenceService extends BaseService
                     'id' => $preferencesPage->getId(),
                     'default_language_id' => $defaultLanguageId !== null && $defaultLanguageId !== '' ? $this->asInt($defaultLanguageId) : null,
                     'anonymous_users' => $this->asInt($fieldValues[self::PF_ANONYMOUS_USERS] ?? 0),
-                    'firebase_config' => $fieldValues[self::PF_FIREBASE_CONFIG] ?? null,
-                    'default_timezone' => $defaultTimezoneId
+                    'default_timezone' => $defaultTimezoneId,
+                    'request_log_retention_days' => $this->asInt($fieldValues[self::PF_REQUEST_LOG_RETENTION_DAYS] ?? self::DEFAULT_REQUEST_LOG_RETENTION_DAYS),
                 ];
             });
     }
@@ -136,15 +137,12 @@ class CmsPreferenceService extends BaseService
         return $this->asInt($preferences['anonymous_users'] ?? 0);
     }
 
-    /**
-     * Get Firebase config
-     *
-     * @return string|null
-     */
-    public function getFirebaseConfig(): ?string
+    /** Days to keep request-log rows; `0` keeps them for ever (D317). */
+    public function getRequestLogRetentionDays(): int
     {
         $preferences = $this->getCmsPreferences();
-        return $this->asStringOrNull($preferences['firebase_config'] ?? null);
+
+        return $this->asInt($preferences['request_log_retention_days'] ?? self::DEFAULT_REQUEST_LOG_RETENTION_DAYS);
     }
 
     /**
@@ -243,8 +241,8 @@ class CmsPreferenceService extends BaseService
             'id' => null,
             'default_language_id' => null,
             'anonymous_users' => 0,
-            'firebase_config' => null,
-            'default_timezone' => $this->lookupService->findByTypeAndCode($this->lookupService::TIMEZONES, 'Europe/Zurich')?->getId()
+            'default_timezone' => $this->lookupService->findByTypeAndCode($this->lookupService::TIMEZONES, 'Europe/Zurich')?->getId(),
+            'request_log_retention_days' => self::DEFAULT_REQUEST_LOG_RETENTION_DAYS,
         ];
     }
 

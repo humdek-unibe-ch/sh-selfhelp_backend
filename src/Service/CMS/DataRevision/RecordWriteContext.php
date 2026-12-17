@@ -42,6 +42,7 @@ use App\Service\Revision\ActorKind;
  * header ({@see \App\Service\Revision\RevisionTraceResolver}).
  * `onBehalfOfUserId` is the participant a person with the right enters the record for (contract C6,
  * {@see self::withOnBehalfOf()}): the participant owns the record, the signed-in person stays the actor.
+ * `promptRef` is the push this write was saved after (`job:<id>`, F421, {@see self::withPromptRef()}).
  */
 final readonly class RecordWriteContext
 {
@@ -57,6 +58,8 @@ final readonly class RecordWriteContext
      * @param ActorKind|null $actorKind the kind of actor the writer names; null: the host decides
      * @param string|null $writer `core@<version>` or `plugin:<id>@<semver>` when the writer names itself; null: the host decides
      * @param int|null $onBehalfOfUserId the participant the signed-in person writes for; null: the write is the person's own. Set it through {@see self::withOnBehalfOf()}, only after the right to do so was decided
+     * @param string|null $triggerType the action trigger the server pins for this write; null: the writer did not pin one. Set it through {@see self::withTrigger()}
+     * @param string|null $promptRef the push this write was saved after (`job:<id>`); null: the write names none. Set it through {@see self::withPromptRef()}
      */
     public function __construct(
         public string $source = LookupService::DATA_REVISION_SOURCES_FORM,
@@ -71,7 +74,79 @@ final readonly class RecordWriteContext
         public ?ActorKind $actorKind = null,
         public ?string $writer = null,
         public ?int $onBehalfOfUserId = null,
+        public ?string $triggerType = null,
+        public ?string $promptRef = null,
     ) {
+    }
+
+    /**
+     * The same context with the action trigger the server pins. A client never supplies it;
+     * an interactive write that still holds `trigger_type` in the data is refused.
+     *
+     * @throws \InvalidArgumentException when `$triggerType` is empty
+     */
+    public function withTrigger(string $triggerType): self
+    {
+        if ($triggerType === '') {
+            throw new \InvalidArgumentException('A pinned trigger type is a non-empty lookup code.');
+        }
+
+        return new self(
+            $this->source,
+            $this->expectedVersion,
+            $this->restoredFromVersion,
+            $this->interactive,
+            $this->targetGuard,
+            $this->planGuard,
+            $this->contentRef,
+            $this->pageRef,
+            $this->randomSeed,
+            $this->actorKind,
+            $this->writer,
+            $this->onBehalfOfUserId,
+            $triggerType,
+            $this->promptRef,
+        );
+    }
+
+    public function trigger(): ?string
+    {
+        return $this->triggerType;
+    }
+
+    /**
+     * The same context for a write saved after the push `$ref` names (`job:<id>`). The row keeps the newest
+     * prompt any write named; a write without one never clears it.
+     *
+     * @throws \InvalidArgumentException when `$ref` is empty or longer than the column
+     */
+    public function withPromptRef(string $ref): self
+    {
+        if ($ref === '' || strlen($ref) > 191) {
+            throw new \InvalidArgumentException('A prompt reference is 1 to 191 characters long.');
+        }
+
+        return new self(
+            $this->source,
+            $this->expectedVersion,
+            $this->restoredFromVersion,
+            $this->interactive,
+            $this->targetGuard,
+            $this->planGuard,
+            $this->contentRef,
+            $this->pageRef,
+            $this->randomSeed,
+            $this->actorKind,
+            $this->writer,
+            $this->onBehalfOfUserId,
+            $this->triggerType,
+            $ref,
+        );
+    }
+
+    public function promptRef(): ?string
+    {
+        return $this->promptRef;
     }
 
     /**
@@ -145,6 +220,8 @@ final readonly class RecordWriteContext
             $this->actorKind,
             $this->writer,
             $this->onBehalfOfUserId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 
@@ -174,6 +251,8 @@ final readonly class RecordWriteContext
             $this->actorKind,
             $this->writer,
             $this->onBehalfOfUserId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 
@@ -214,6 +293,8 @@ final readonly class RecordWriteContext
             $this->actorKind,
             $this->writer,
             $this->onBehalfOfUserId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 
@@ -236,6 +317,8 @@ final readonly class RecordWriteContext
             $actorKind,
             $this->writer,
             $this->onBehalfOfUserId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 
@@ -264,6 +347,8 @@ final readonly class RecordWriteContext
             $this->actorKind,
             $writer,
             $this->onBehalfOfUserId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 
@@ -295,6 +380,8 @@ final readonly class RecordWriteContext
             ActorKind::OnBehalf,
             $this->writer,
             $participantId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 
@@ -318,6 +405,8 @@ final readonly class RecordWriteContext
             $this->actorKind,
             $this->writer,
             $this->onBehalfOfUserId,
+            $this->triggerType,
+            $this->promptRef,
         );
     }
 }

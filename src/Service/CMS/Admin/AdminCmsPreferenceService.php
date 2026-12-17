@@ -63,8 +63,8 @@ class AdminCmsPreferenceService extends BaseService
                             'default_language_id' => $preferences['default_language_id'],
                             'default_language' => $defaultLanguage,
                             'anonymous_users' => $preferences['anonymous_users'],
-                            'firebase_config' => $preferences['firebase_config'],
-                            'default_timezone' => $preferences['default_timezone']
+                            'default_timezone' => $preferences['default_timezone'],
+                            'request_log_retention_days' => $preferences['request_log_retention_days'] ?? 90,
                         ]);
 
                     return [
@@ -72,8 +72,8 @@ class AdminCmsPreferenceService extends BaseService
                         'default_language_id' => $preferences['default_language_id'],
                         'default_language' => $defaultLanguage,
                         'anonymous_users' => $preferences['anonymous_users'],
-                        'firebase_config' => $preferences['firebase_config'],
-                        'default_timezone' => $preferences['default_timezone']
+                        'default_timezone' => $preferences['default_timezone'],
+                        'request_log_retention_days' => $preferences['request_log_retention_days'] ?? 90,
                     ];
                 }
             );

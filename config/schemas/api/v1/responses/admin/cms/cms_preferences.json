@@ -18,10 +18,10 @@
       "additionalProperties": false
     },
     "anonymous_users": { "type": "integer", "description": "Allow anonymous users" },
-    "firebase_config": { "type": ["string", "null"], "description": "Firebase configuration" },
-    "default_timezone": { "type": "string", "description": "Default timezone code" }
+    "default_timezone": { "type": "string", "description": "Default timezone code" },
+    "request_log_retention_days": { "type": "integer", "description": "Days to keep request-log rows; 0 keeps them for ever" }
   },
-  "required": ["id", "default_language_id", "default_language", "anonymous_users", "firebase_config", "default_timezone"],
+  "required": ["id", "default_language_id", "default_language", "anonymous_users", "default_timezone", "request_log_retention_days"],
   "additionalProperties": false
 }
 

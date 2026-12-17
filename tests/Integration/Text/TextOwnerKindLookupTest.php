@@ -12,16 +12,27 @@ namespace App\Tests\Integration\Text;
 use App\Repository\LookupCodeSql;
 use App\Service\CMS\DataRevision\RecordRevisionAdapter;
 use App\Service\Revision\Kind\ActionRevisionAdapter;
+use App\Service\Revision\Kind\AssetFolderRevisionAdapter;
 use App\Service\Revision\Kind\AssetRevisionAdapter;
+use App\Service\Revision\Kind\CmsAppRevisionAdapter;
+use App\Service\Revision\Kind\DataColumnRevisionAdapter;
+use App\Service\Revision\Kind\FirebaseAppRevisionAdapter;
+use App\Service\Revision\Kind\DataTableRevisionAdapter;
 use App\Service\Revision\Kind\GlobalValuesRevisionAdapter;
 use App\Service\Revision\Kind\GroupRevisionAdapter;
+use App\Service\Revision\Kind\LanguageRevisionAdapter;
 use App\Service\Revision\Kind\MembershipRevisionAdapter;
 use App\Service\Revision\Kind\NavigationItemRevisionAdapter;
 use App\Service\Revision\Kind\NavigationMenuRevisionAdapter;
 use App\Service\Revision\Kind\NavigationSettingsRevisionAdapter;
 use App\Service\Revision\Kind\PageAccessRevisionAdapter;
 use App\Service\Revision\Kind\PageRevisionAdapter;
+use App\Service\Revision\Kind\PluginSettingsRevisionAdapter;
+use App\Service\Revision\Kind\RegistrationCodeRevisionAdapter;
 use App\Service\Revision\Kind\RoleRevisionAdapter;
+use App\Service\Revision\Kind\SchedulerSettingsRevisionAdapter;
+use App\Service\Revision\Kind\SettingsPageRevisionAdapter;
+use App\Service\Revision\Kind\UserRevisionAdapter;
 use App\Service\Text\TextStore;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
@@ -91,6 +102,17 @@ final class TextOwnerKindLookupTest extends QaKernelTestCase
             NavigationSettingsRevisionAdapter::KIND,
             GlobalValuesRevisionAdapter::KIND,
             'system_texts',
+            LanguageRevisionAdapter::KIND,
+            CmsAppRevisionAdapter::KIND,
+            UserRevisionAdapter::KIND,
+            DataTableRevisionAdapter::KIND,
+            DataColumnRevisionAdapter::KIND,
+            SettingsPageRevisionAdapter::KIND,
+            AssetFolderRevisionAdapter::KIND,
+            PluginSettingsRevisionAdapter::KIND,
+            SchedulerSettingsRevisionAdapter::KIND,
+            RegistrationCodeRevisionAdapter::KIND,
+            FirebaseAppRevisionAdapter::KIND,
         ];
 
         $owners = $this->coreCodes(LookupCodeSql::TEXT_OWNER_KINDS);
@@ -98,7 +120,7 @@ final class TextOwnerKindLookupTest extends QaKernelTestCase
 
         self::assertCount(8, $owners);
         self::assertSame(self::sortedList($ownerKinds), self::sortedList($owners), 'Each owner kind is one row.');
-        self::assertCount(13, $journal);
+        self::assertCount(24, $journal);
         self::assertSame(self::sortedList($journalKinds), self::sortedList($journal), 'Each journal kind is one row.');
     }
 

@@ -4,6 +4,8 @@ This document describes how operators install, update, disable, and remove TPF W
 
 Audience: operators / DevOps. Plugin authors should read `developer-guide.md` first.
 
+Last verified: 2026-12-17 (enable publishes `plugin-state` with `change` `enabled` on `tpfwb/plugins/state`, D318); 2026-12-16 (safe mode is the lock file `var/plugin_safe_mode.lock` only, D316).
+
 > **Looking for a step-by-step guide for a specific plugin?**
 > Each plugin ships its own install guide (`docs/operations/install.md` in the SurveyJS plugin) with three concrete recipes (UI registry, UI local paste, terminal one-liner) and explains exactly what the host does on each click. Example: [`tpfwb-pl-survey_js/docs/operations/install.md`](https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js/blob/main/docs/operations/install.md).
 
@@ -91,22 +93,20 @@ progress over Mercure.
 ### Default source: `humdek-public`
 
 Every install ships with a system-managed plugin source named
-`humdek-public` pointing at
-<https://humdek-unibe-ch.github.io/tpfwb-registry/>. It is
+`humdek-public`. The stored URL of that row is empty. The live URL is
+always `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` (default
+<https://humdek-unibe-ch.github.io/tpfwb-registry/>). It is
 seeded by Doctrine migration `Version20260522110723` with
 `trust_level = official`, `enabled = 1`, and `is_system = 1`. The
 admin API rejects edits/deletes against system rows; only the
 `enabled` flag can be toggled. Disable the row to hide the official
 catalogue without deleting it.
 
-Current runtime detail: the canonical list of sources still lives in
+The canonical list of sources still lives in
 the `plugin_sources` table and is exposed via
-`/cms-api/v1/admin/plugins/sources`. If you need the seeded official
-source to point somewhere else, set
-`TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` in the backend env. That env var
-overrides the effective URL of the system-managed `humdek-public`
-source without replacing the DB-backed source model for custom/private
-registries.
+`/cms-api/v1/admin/plugins/sources`. The system row's `url` in that
+answer is the env value, read only. Custom/private registries keep
+the URL stored on their row.
 
 API surface:
 
@@ -463,7 +463,7 @@ The host treats install and enable as two distinct lifecycle steps.
 | Step    | What changes on disk / in the DB                                                                                                                                                                                                                                       | What the user sees                              |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | Install | New row in `plugins` (`enabled = 0`), plugin migrations run, `permissions`/`styles`/`lookups`/`api_routes` rows tagged with `id_plugins`, `config/tpfwb_plugin_bundles.php` regenerated, lock file written. The Symfony bundle is registered but the route loader, style schema, frontend manifest endpoint, and admin menu all gate on `enabled = 1`. | Row appears under **Installed** with status `disabled`. |
-| Enable  | `plugins.enabled = 1`, `enabled_at` set, every plugin-surface Redis category invalidated (`CATEGORY_{PLUGINS,API_ROUTES,STYLES,PERMISSIONS,ROLES,USERS,LOOKUPS,PAGES}`), `config/tpfwb_plugin_bundles.php` regenerated, lock file refreshed, `PluginEnabledEvent` published over Mercure on `tpfwb/plugins/state` so the admin UI refreshes without a page reload. | Plugin appears in the side menu, admin pages mount, frontend manifest endpoint includes the plugin's `frontendRuntimeUrl`. |
+| Enable  | `plugins.enabled = 1`, `enabled_at` set, every plugin-surface Redis category invalidated (`CATEGORY_{PLUGINS,API_ROUTES,STYLES,PERMISSIONS,ROLES,USERS,LOOKUPS,PAGES}`), `config/tpfwb_plugin_bundles.php` regenerated, lock file refreshed, `plugin-state` with `change` `enabled` published over Mercure on `tpfwb/plugins/state` so the admin UI refreshes without a page reload. | Plugin appears in the side menu, admin pages mount, frontend manifest endpoint includes the plugin's `frontendRuntimeUrl`. |
 
 Why the split exists:
 
@@ -553,12 +553,11 @@ php bin/console tpfwb:safe-mode --disable
 
 Boots the backend with `config/tpfwb_plugin_bundles.php` ignored. Useful when a plugin's bundle crashes the kernel.
 
-There are also two emergency switches when the CLI itself cannot boot:
+When the CLI itself cannot boot, write the lock file by hand:
 
 | Mechanism | How to set | When |
 |-----------|------------|------|
-| `TPFWB_DISABLE_PLUGINS=true` env var | Add to `.env.local` | Use when even the safe-mode command cannot run because the kernel is dead. Skips the include of `tpfwb_plugin_bundles.php` regardless of the lock file. |
-| `var/plugin_safe_mode.lock` file       | Created by the `--enable` command above (or `touch var/plugin_safe_mode.lock` by hand) | Persistent across restarts without editing `.env`. Removed by `--disable`. |
+| `var/plugin_safe_mode.lock` file | Created by the `--enable` command above (or `touch var/plugin_safe_mode.lock` by hand) | Persistent across restarts. Removed by `--disable`. |
 
 The boot-time short circuit is documented in `config/bundles.php`.
 
@@ -584,9 +583,7 @@ raises `Class "…HumdekSurveyJsBundle" not found` on every request. The
 recovery is:
 
 ```bash
-# 1. Take the kernel back. Either env-disable plugins:
-echo 'TPFWB_DISABLE_PLUGINS=true' >> .env.local
-# or write the lock file directly:
+# 1. Take the kernel back. Write the lock file:
 touch var/plugin_safe_mode.lock
 php bin/console cache:clear --env=dev --no-warmup
 
