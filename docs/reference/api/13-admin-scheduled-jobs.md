@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-08 (the job runs through `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the routes and payloads are unchanged); 2026-11-28.
+Last verified: 2026-12-17 (a failed push names `no_device` / `no_key`; the recipient's devices and the Firebase app of each device, D315); 2026-12-08 (the job runs through `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the routes and payloads are unchanged); 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -254,8 +254,8 @@ Task job:
 Check:
 
 - email recipients exist
-- notification target user has `device_token`
-- Firebase config exists in CMS preferences
+- notification target user has a row in `devices`
+- a live Firebase app exists for that device's `app_id` ([push.md](push.md); keys are not CMS preferences)
 - task groups exist
 - on-execute condition still evaluates to true
 

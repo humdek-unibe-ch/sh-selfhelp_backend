@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: `AclRepository::getUserAcl()` replaces the `get_user_acl` procedure); 2026-12-08 (the admin page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`).
+Last verified: 2026-12-17 (`/auth/events` returns `topics` with the event names of D318); 2026-12-12 (task `2026-12-11-database-fixes` part 1: `AclRepository::getUserAcl()` replaces the `get_user_acl` procedure); 2026-12-08 (the admin page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -112,18 +112,24 @@ Topic format is centralised in
 `AuthEventsController::events` mints a short-lived HMAC-SHA256 JWT
 (via `Symfony\Component\Mercure\Jwt\LcobucciFactory`) scoped to the
 topics the caller may read (their own sync topic, one per group, one per
-role, the public one, and the private impersonation and system-update
-topics) and returns the discovery payload (shortened here; the full
+role, the public one, the private impersonation and system-update
+topics, plugin topics, and the plugin state topic for a plugin admin)
+and returns the discovery payload (shortened here; the full
 shape is in [01-authentication.md](../reference/api/01-authentication.md#real-time-events-stream-mercure-subscriber-bootstrap)):
 
 ```json
 {
   "hubUrl": "https://app.example.com/.well-known/mercure",
   "syncTopics": ["https://tpfwb.app/sync/users/123", "https://tpfwb.app/sync/public"],
+  "topics": [
+    { "topic": "https://tpfwb.app/sync/users/123", "events": ["changed"] }
+  ],
   "token": "<signed JWT>",
   "expiresIn": 3600
 }
 ```
+
+`topics` lists every granted topic with the event names it carries (D318). The one-stream rule is in [31-live-sync-change-notices.md](31-live-sync-change-notices.md).
 
 There are two supported subscriber shapes:
 

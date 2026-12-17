@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-11-30 (signature env var name).
+Last verified: 2026-12-17 (install publishes `plugin-state` with `change` `installed` on `tpfwb/plugins/state`, D318); 2026-11-30 (signature env var name).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every plugin operation (install, update, uninstall, repair) runs in one
@@ -58,8 +58,8 @@ The active mode for an operation is resolved by
      the manifest's coordinates, promotes any `.tpfwbplugin` artifacts
      under `public/plugin-artifacts/`, runs the plugin's Doctrine
      migrations, flips the row to `succeeded`, and publishes a
-     Mercure event on `tpfwb/plugins/state`.
-  3. The admin UI re-fetches the plugin list on the Mercure event.
+     Mercure event `plugin-state` (`change` `installed`) on `tpfwb/plugins/state`.
+  3. The admin UI re-fetches the plugin list on that Mercure event.
      There is **no browser-side "Finalize" step**; the
      `tpfwb:plugin:run-operation` CLI command is the operator
      escape-hatch if a worker dies mid-install and the operation
