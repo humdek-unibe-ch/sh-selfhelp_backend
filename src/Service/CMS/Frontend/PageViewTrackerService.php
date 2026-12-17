@@ -10,6 +10,7 @@ namespace App\Service\CMS\Frontend;
 use App\Http\RequestContext;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\Connection;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -34,6 +35,7 @@ class PageViewTrackerService
         private readonly LoggerInterface $logger,
         private readonly RequestContext $request,
         private readonly string $appSecret,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -46,7 +48,7 @@ class PageViewTrackerService
     public function recordView(int $pageId, string $mode): void
     {
         try {
-            $today = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
+            $today = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
             $platform = $mode === LookupService::PAGE_ACCESS_TYPES_MOBILE ? 'mobile' : 'web';
             $visitorHash = $this->buildVisitorHash($today);
 

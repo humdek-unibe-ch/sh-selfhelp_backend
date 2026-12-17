@@ -10,6 +10,7 @@ namespace App\Service\CMS\Admin;
 use App\Exception\ServiceException;
 use App\Service\Core\BaseService;
 use App\Service\System\SystemInstanceService;
+use Psr\Clock\ClockInterface;
 
 /**
  * Entry point for section export, import and version restore. The work lives in SectionExporter, SectionImportValidator, SectionImporter and SectionVersionRestorer (task 2026-12-08-architecture-cleanup part 9).
@@ -21,6 +22,7 @@ class SectionExportImportService extends BaseService
         private readonly SectionImporter $importer,
         private readonly SectionVersionRestorer $versionRestorer,
         private readonly SystemInstanceService $instance,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -65,7 +67,7 @@ class SectionExportImportService extends BaseService
      */
     private function sectionBundle(array $nodes): array
     {
-        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_SECTION, $this->instance->getCmsVersion(), ['sections' => $nodes]);
+        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_SECTION, $this->instance->getCmsVersion(), \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), ['sections' => $nodes]);
     }
 
     /**

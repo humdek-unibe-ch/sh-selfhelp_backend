@@ -28,6 +28,7 @@ use App\Service\Core\UserContextAwareService;
 use App\Service\Text\FieldValueStore;
 use App\Service\Text\TextStore;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -61,6 +62,7 @@ class SectionImporter extends BaseService
         private readonly TextStore $texts,
         private readonly BundleReferences $references,
         private readonly PageBundleReader $reader,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -314,7 +316,7 @@ class SectionImporter extends BaseService
             // Auto-name when `section_name` is omitted — falls back to style name (or `section`) + timestamp.
             $baseName = $this->asString($sectionData['section_name']
                 ?? ($sectionData['style_name'] ?? 'section'));
-            $sectionName = $baseName . '-' . time();
+            $sectionName = $baseName . '-' . $this->clock->now()->getTimestamp();
 
             $section->setName($sectionName);
 

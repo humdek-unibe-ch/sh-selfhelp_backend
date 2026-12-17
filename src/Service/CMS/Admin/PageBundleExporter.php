@@ -16,6 +16,7 @@ use App\Service\Core\UserContextAwareService;
 use App\Service\System\SystemInstanceService;
 use App\Service\Text\PropertyStore;
 use App\Service\Text\TextStore;
+use Psr\Clock\ClockInterface;
 
 /**
  * Exports pages as a portable bundle (`tpfwb/page-bundle`, see {@see BundleEnvelope}): each page's metadata,
@@ -36,6 +37,7 @@ class PageBundleExporter extends BaseService
         private readonly PageBundleDataTables $dataTables,
         private readonly TextStore $texts,
         private readonly PropertyStore $properties,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -139,7 +141,7 @@ class PageBundleExporter extends BaseService
             $payload['data_tables'] = $this->dataTables->exportOwnedDataTables(array_keys($ownerTableIds), $idToName, $includeRows);
         }
 
-        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_PAGE, $this->instance->getCmsVersion(), $payload);
+        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_PAGE, $this->instance->getCmsVersion(), \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), $payload);
     }
 
     /**

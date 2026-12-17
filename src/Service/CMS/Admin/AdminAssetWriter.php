@@ -28,6 +28,7 @@ use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNoticeService;
 use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -56,6 +57,7 @@ class AdminAssetWriter extends BaseService
         private readonly AdminAssetReader $reader,
         private readonly AdminAssetFolderService $folders,
         private readonly AssetTexts $assetTexts,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -144,7 +146,7 @@ class AdminAssetWriter extends BaseService
 
         $groups = $this->accessService->resolveGroups($this->toIntList($data['group_ids'] ?? []));
 
-        $asset = new Asset();
+        $asset = new Asset(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $asset->setUuid($uuid);
         $asset->setAssetType($this->uploads->assetTypeFor($extension));
         $asset->setName($this->assetName($data['name'] ?? null, pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)));
@@ -297,7 +299,7 @@ class AdminAssetWriter extends BaseService
                 $staged = $this->storage->stage($file, $asset->getUuid());
             }
 
-            $asset->touch();
+            $asset->touch(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
             $this->entityManager->flush();
             if (array_key_exists('translations', $data)) {
                 // The alt per language, the list is the whole set. Not cached anywhere: page payloads read the alt
@@ -398,7 +400,7 @@ class AdminAssetWriter extends BaseService
                 foreach ($groups as $group) {
                     $mode === 'add' ? $asset->addGroup($group) : $asset->removeGroup($group);
                 }
-                $asset->touch();
+                $asset->touch(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
             }
             $this->entityManager->flush();
 
@@ -439,7 +441,7 @@ class AdminAssetWriter extends BaseService
         $this->revising($assets, function () use ($assets, $folder, $assetIds): ?int {
             foreach ($assets as $asset) {
                 $asset->setFolder($folder);
-                $asset->touch();
+                $asset->touch(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
             }
             $this->entityManager->flush();
 
@@ -667,7 +669,7 @@ class AdminAssetWriter extends BaseService
                 if ($roleIds !== null) {
                     $this->accessService->setManagingRoles($asset, $roleIds, $subtreeAssetIds);
                 }
-                $asset->touch();
+                $asset->touch(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
             }
             $this->entityManager->flush();
 

@@ -33,6 +33,7 @@ use App\Service\Core\TransactionService;
 use App\Service\System\SystemInstanceService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -50,6 +51,7 @@ class NavigationBundleExporter extends BaseService
         private readonly PageExportImportService $pageExportImportService,
         private readonly SystemInstanceService $instance,
         private readonly NavigationBundleSupport $bundleSupport,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -93,7 +95,7 @@ class NavigationBundleExporter extends BaseService
             'format' => NavigationExportImportService::BUNDLE_FORMAT,
             'version' => NavigationExportImportService::BUNDLE_VERSION,
             'min_core_version' => NavigationExportImportService::MIN_CORE_VERSION,
-            'exported_at' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+            'exported_at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
             'core_version' => $this->instance->getCmsVersion(),
             'export_mode' => $mode,
             'import_hints' => [

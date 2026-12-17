@@ -16,6 +16,7 @@ use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNoticeService;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Lock\LockFactory;
@@ -82,6 +83,7 @@ final class PageEditLockService
         private readonly ChangeNoticeService $notices,
         private readonly CallerHoldingsService $holdings,
         private readonly LookupService $lookups,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -152,7 +154,7 @@ final class PageEditLockService
                 }
                 $lease = $this->take($pageId, $user);
             } elseif ($lease['user_id'] === $userId) {
-                $lease['renewed_at'] = time();
+                $lease['renewed_at'] = $this->clock->now()->getTimestamp();
                 $this->save($pageId, $lease);
             } else {
                 throw $this->conflict($pageId, $lease, $userId);
@@ -174,7 +176,7 @@ final class PageEditLockService
         return $this->locked($pageId, function () use ($pageId, $user, $userId): array {
             $lease = $this->liveLease($pageId);
             if ($lease !== null && $lease['user_id'] === $userId) {
-                $lease['renewed_at'] = time();
+                $lease['renewed_at'] = $this->clock->now()->getTimestamp();
                 $this->save($pageId, $lease);
             } else {
                 $lease = $this->take($pageId, $user);
@@ -251,7 +253,7 @@ final class PageEditLockService
         $this->locked($pageId, function () use ($pageId, $userId): void {
             $lease = $this->liveLease($pageId);
             if ($lease !== null && $lease['user_id'] === $userId) {
-                $lease['last_edit_at'] = time();
+                $lease['last_edit_at'] = $this->clock->now()->getTimestamp();
                 $this->save($pageId, $lease);
             }
         });
@@ -349,7 +351,7 @@ final class PageEditLockService
         }
         $leaseEnd = $this->leaseEnd($lease);
         $idleEnd = $this->idleEnd($lease);
-        if (time() < min($leaseEnd, $idleEnd)) {
+        if ($this->clock->now()->getTimestamp() < min($leaseEnd, $idleEnd)) {
             return $lease;
         }
 
@@ -370,7 +372,7 @@ final class PageEditLockService
      */
     private function take(int $pageId, User $user): array
     {
-        $now = time();
+        $now = $this->clock->now()->getTimestamp();
         $lease = [
             'user_id' => (int) $user->getId(),
             'name' => $this->displayName($user),

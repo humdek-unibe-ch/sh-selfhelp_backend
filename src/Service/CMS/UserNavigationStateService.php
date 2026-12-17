@@ -17,6 +17,7 @@ use App\Service\CMS\Frontend\PageService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * Persists per-user last-visited page snapshots for start-page resume behaviour.
@@ -30,6 +31,7 @@ class UserNavigationStateService extends BaseService
         private readonly LookupService $lookupService,
         private readonly PageService $pageService,
         private readonly CacheService $cache,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -85,15 +87,16 @@ class UserNavigationStateService extends BaseService
         if (!$managedUser instanceof User) {
             $this->throwNotFound('User not found');
         }
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
         $state = $this->userNavigationStateRepository->findForUserAndPlatform($managedUser, (int) $platform->getId())
-            ?? (new UserNavigationState())->setUser($managedUser)->setPlatform($platform);
+            ?? (new UserNavigationState($now))->setUser($managedUser)->setPlatform($platform);
 
         $state->setPage($page);
         $url = $payload['url'] ?? $page->getUrl();
         $state->setUrlSnapshot(is_string($url) ? $url : null);
         $keyword = $payload['keyword'] ?? $page->getKeyword();
         $state->setKeywordSnapshot(is_string($keyword) ? $keyword : null);
-        $state->touch();
+        $state->touch($now);
 
         $em = $this->entityManager;
         $em->persist($state);

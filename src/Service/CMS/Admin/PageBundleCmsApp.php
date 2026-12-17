@@ -13,6 +13,7 @@ use App\Exception\ServiceException;
 use App\Repository\CmsAppRepository;
 use App\Service\Core\BaseService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -26,6 +27,7 @@ class PageBundleCmsApp extends BaseService
         private readonly CmsAppRepository $cmsAppRepository,
         private readonly CmsAppService $cmsAppService,
         private readonly PageBundleRoutePrefix $routePrefix,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -82,7 +84,7 @@ class PageBundleCmsApp extends BaseService
 
         $slug = $this->sanitizeCmsAppSlug($rawSlug);
         if ($slug === '') {
-            $slug = 'app-' . substr(md5((string) microtime(true)), 0, 8);
+            $slug = 'app-' . substr(md5((string) $this->clock->now()->getTimestamp() . (string) hrtime(true)), 0, 8);
         }
 
         $existing = $this->cmsAppRepository->findOneBySlug($slug);

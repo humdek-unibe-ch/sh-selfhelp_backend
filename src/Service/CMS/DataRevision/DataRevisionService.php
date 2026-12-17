@@ -22,6 +22,7 @@ use App\Service\Revision\RevisionTraceResolver;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -71,6 +72,7 @@ final class DataRevisionService extends BaseService
         private readonly RevisionJournal $journal,
         private readonly RecordRevisionAdapter $adapter,
         private readonly RevisionTraceResolver $traces,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -263,7 +265,7 @@ final class DataRevisionService extends BaseService
             . ' WHERE id = :id AND version = :current',
             [
                 'next' => $next,
-                'at' => $exclude ? (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s') : null,
+                'at' => $exclude ? \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s') : null,
                 'reason' => $exclude ? $reason : null,
                 'by' => $exclude ? $byUserId : null,
                 'id' => $recordId,

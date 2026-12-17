@@ -12,6 +12,7 @@ use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
 use App\Service\Sync\ClockBoundaries;
+use Psr\Clock\ClockInterface;
 
 /**
  * The cache of the rendered parts of a page: the data tables a page reads (they scope its cache entries, so a
@@ -23,6 +24,7 @@ class PageRenderCache extends BaseService
         private readonly CacheService $cache,
         private readonly ClockBoundaries $clockBoundaries,
         private readonly DataService $dataService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -44,7 +46,7 @@ class PageRenderCache extends BaseService
             });
 
             $until = $envelope['valid_until'];
-            if ($attempt === 0 && $until !== null && $until <= time()) {
+            if ($attempt === 0 && $until !== null && $until <= $this->clock->now()->getTimestamp()) {
                 $cache->invalidateItem($key);
                 continue;
             }

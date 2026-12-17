@@ -31,6 +31,7 @@ use App\Service\Sync\ChangeNoticeService;
 use App\Util\JsonNormalizer;
 use Doctrine\ORM\EntityManagerInterface;
 use Jfcherng\Diff\DiffHelper;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -66,6 +67,7 @@ class PageVersionService extends BaseService
         private readonly ChangeNoticeService $notices,
         private readonly PluginDomainEventDispatcher $pluginEvents,
         private readonly StylesFieldRepository $stylesFieldRepository,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -132,7 +134,7 @@ class PageVersionService extends BaseService
                 "Published page '{$page->getKeyword()}'"
             );
 
-            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $now = $this->utcNow();
             $adapter = new PageRevisionAdapter($this->snapshots);
             $trace = $this->traces->forWrite($source, $interactive, $actorKind);
             $version = $this->journal->currentVersion(PageRevisionAdapter::KIND, $pageId) + 1;
@@ -229,7 +231,7 @@ class PageVersionService extends BaseService
 
         $this->afterPublishedChange($pageId, $versionId);
 
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now = $this->utcNow();
 
         return new PageVersionInfo($info->pageId, $info->version, $info->name, $info->createdAt, $now, $info->createdBy, $info->metadata);
     }
@@ -319,7 +321,7 @@ class PageVersionService extends BaseService
             $this->throwNotFound("Version with ID {$versionId} not found");
         }
 
-        return PageVersionInfo::fromHeader($pageId, $header, $this->metadataOf($pageId, $versionId));
+        return PageVersionInfo::fromHeader($pageId, $header, $this->metadataOf($pageId, $versionId), $this->utcNow());
     }
 
     /**
@@ -360,7 +362,7 @@ class PageVersionService extends BaseService
         $cmsTimezone = new \DateTimeZone($this->cmsPreferenceService->getDefaultTimezoneCode());
         $versions = [];
         foreach ($found['items'] as $header) {
-            $info = PageVersionInfo::fromHeader($pageId, $header, $this->metadataOf($pageId, $this->asInt($header['version'] ?? 0)));
+            $info = PageVersionInfo::fromHeader($pageId, $header, $this->metadataOf($pageId, $this->asInt($header['version'] ?? 0)), $this->utcNow());
             $versions[] = [
                 'id' => $info->id(),
                 'page_id' => $pageId,
@@ -490,7 +492,7 @@ class PageVersionService extends BaseService
                 'id_pages' => $pageId,
                 'keyword' => $draftJson['page']['keyword'] ?? null,
                 'url' => $draftJson['page']['url'] ?? null,
-                'updated_at' => (new \DateTime())->format('Y-m-d H:i:s'),
+                'updated_at' => $this->utcNow()->format('Y-m-d H:i:s'),
             ],
             'published_version' => [
                 'id' => $version->id(),
@@ -773,5 +775,10 @@ class PageVersionService extends BaseService
         if ($connection->isTransactionActive()) {
             $this->entityManager->rollback();
         }
+    }
+
+    private function utcNow(): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
     }
 }

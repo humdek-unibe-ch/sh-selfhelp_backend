@@ -16,6 +16,7 @@ use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\ActionRevisionAdapter;
 use App\Service\System\SystemInstanceService;
 use App\Service\Text\TextKey;
+use Psr\Clock\ClockInterface;
 
 /**
  * The action bundle (`tpfwb/action-bundle`, version 3.0): actions with their config, their texts and references to
@@ -58,6 +59,7 @@ class ActionBundleService extends BaseService
         private readonly LanguageRepository $languageRepository,
         private readonly LookupService $lookups,
         private readonly SystemInstanceService $instance,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -107,7 +109,7 @@ class ActionBundleService extends BaseService
             $nodes[] = $this->node($id, $locales);
         }
 
-        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_ACTION, $this->instance->getCmsVersion(), ['actions' => $nodes]);
+        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_ACTION, $this->instance->getCmsVersion(), \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), ['actions' => $nodes]);
     }
 
     /**

@@ -53,12 +53,12 @@ final class BundleEnvelope
      * @param array<string, mixed> $payload the members after the envelope's own
      * @return array<string, mixed>
      */
-    public static function wrap(string $format, string $coreVersion, array $payload): array
+    public static function wrap(string $format, string $coreVersion, \DateTimeImmutable $exportedAt, array $payload): array
     {
         return [
             'format' => $format,
             'version' => self::VERSION,
-            'exported_at' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+            'exported_at' => $exportedAt->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
             'core_version' => $coreVersion,
         ] + $payload;
     }

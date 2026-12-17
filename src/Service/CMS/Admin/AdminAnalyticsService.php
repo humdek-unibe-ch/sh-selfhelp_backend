@@ -10,6 +10,7 @@ namespace App\Service\CMS\Admin;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\Connection;
+use Psr\Clock\ClockInterface;
 
 /**
  * Read-only aggregates for the admin dashboard: page-view analytics from the
@@ -29,6 +30,7 @@ class AdminAnalyticsService extends BaseService
 
     public function __construct(
         private readonly Connection $connection,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -41,7 +43,7 @@ class AdminAnalyticsService extends BaseService
     {
         $granularity = $granularity === 'month' ? 'month' : 'day';
         $platform = in_array($platform, ['web', 'mobile'], true) ? $platform : 'all';
-        $toDate = $this->parseDate($to) ?? new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
+        $toDate = $this->parseDate($to) ?? \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->setTime(0, 0);
         $fromDate = $this->parseDate($from) ?? $toDate->modify('-29 days');
         if ($fromDate > $toDate) {
             [$fromDate, $toDate] = [$toDate, $fromDate];
@@ -167,7 +169,7 @@ class AdminAnalyticsService extends BaseService
      */
     public function getTodayOperations(): array
     {
-        $today = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
+        $today = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
         $dayStart = $today . ' 00:00:00';
         $dayEnd = $today . ' 23:59:59';
 

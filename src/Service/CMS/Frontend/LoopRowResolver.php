@@ -9,6 +9,7 @@ namespace App\Service\CMS\Frontend;
 
 use App\Service\Core\BaseService;
 use App\Service\Core\InterpolationService;
+use App\Service\Core\UserClock;
 use App\Service\Sync\ClockBoundaries;
 
 /**
@@ -19,6 +20,7 @@ class LoopRowResolver extends BaseService
     public function __construct(
         private readonly InterpolationService $interpolationService,
         private readonly ClockBoundaries $clockBoundaries,
+        private readonly UserClock $userClock,
     ) {
     }
 
@@ -35,7 +37,7 @@ class LoopRowResolver extends BaseService
      * @param array<array-key, mixed> $sectionData
      * @return list<array<string, mixed>>
      */
-    public function rows(array $section, array $sectionData): array
+    public function rows(array $section, array $sectionData, ?int $userId = null): array
     {
         $loopField = $section['loop'] ?? null;
         $raw = is_array($loopField) ? ($loopField['content'] ?? null) : null;
@@ -44,7 +46,11 @@ class LoopRowResolver extends BaseService
         }
 
         if (str_contains($raw, '{{')) {
-            $this->clockBoundaries->noteText($raw);
+            $this->clockBoundaries->noteText(
+                $raw,
+                $this->userClock->now($userId)->getTimestamp(),
+                $this->userClock->offsetSeconds($userId),
+            );
             $raw = $this->interpolationService->interpolate($raw, $sectionData);
         }
 

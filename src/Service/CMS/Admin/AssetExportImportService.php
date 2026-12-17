@@ -16,6 +16,7 @@ use App\Repository\LanguageRepository;
 use App\Service\CMS\AssetTexts;
 use App\Service\Core\BaseService;
 use App\Service\System\SystemInstanceService;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -89,6 +90,7 @@ class AssetExportImportService extends BaseService
         private readonly LanguageRepository $languageRepository,
         private readonly BundleReferences $references,
         private readonly SystemInstanceService $instance,
+        private readonly ClockInterface $clock,
         private readonly int $maxAssets = self::MAX_ASSETS,
         private readonly int $maxFileBytes = self::MAX_FILE_BYTES,
         private readonly int $maxTotalBytes = self::MAX_TOTAL_BYTES,
@@ -175,7 +177,7 @@ class AssetExportImportService extends BaseService
             ];
         }
 
-        $manifest = BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, $this->instance->getCmsVersion(), ['assets' => $manifestEntries]);
+        $manifest = BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, $this->instance->getCmsVersion(), \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), ['assets' => $manifestEntries]);
 
         $zip->addFromString(
             self::MANIFEST_NAME,

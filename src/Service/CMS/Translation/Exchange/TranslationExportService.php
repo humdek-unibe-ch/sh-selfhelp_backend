@@ -15,6 +15,7 @@ use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\CMS\Translation\TranslationUnitRow;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -38,6 +39,7 @@ final class TranslationExportService
         private readonly XliffTranslationWriter $xliff,
         private readonly CsvTranslationWriter $csv,
         private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -97,7 +99,7 @@ final class TranslationExportService
             ? $this->xliff->write($sourceLocale, $targetLocale, $lines)
             : $this->csv->write($sourceLocale, $targetLocale, $lines);
         $extension = $format === self::FORMAT_XLIFF ? 'xlf' : 'csv';
-        $stamp = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Ymd-Hi');
+        $stamp = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Ymd-Hi');
         $filename = 'translations-' . $sourceLocale . '-' . $targetLocale . '-' . $stamp . '.' . $extension;
 
         return [

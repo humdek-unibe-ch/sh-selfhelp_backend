@@ -23,6 +23,7 @@ use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Exception\ServiceException;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -43,6 +44,7 @@ class AdminDataAccessService extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly RevisionRecorder $recorder,
         private readonly RoleRevisionAdapter $roleAdapter,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -95,7 +97,7 @@ class AdminDataAccessService extends BaseService
             if ($existingPermission) {
                 // Update existing permission
                 $existingPermission->setCrudPermissions($crudPermissions);
-                $existingPermission->setUpdatedAt(new \DateTime());
+                $existingPermission->setUpdatedAt($this->clock->now());
 
                 $this->entityManager->flush();
 
@@ -121,7 +123,7 @@ class AdminDataAccessService extends BaseService
             }
 
             // Create new permission
-            $permission = new RoleDataAccess();
+            $permission = new RoleDataAccess(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
 
             // Get Role and Lookup entities
             $resourceTypeLookup = $this->entityManager->getReference(Lookup::class, $resourceTypeId);
@@ -279,7 +281,7 @@ class AdminDataAccessService extends BaseService
                     $existing = $existingMap[$key];
                     if ($existing->getCrudPermissions() !== $crudPermissions) {
                         $existing->setCrudPermissions($crudPermissions);
-                        $existing->setUpdatedAt(new \DateTime());
+                        $existing->setUpdatedAt($this->clock->now());
                         $updated[] = $existing;
 
                         // Log update
@@ -300,7 +302,7 @@ class AdminDataAccessService extends BaseService
                     $toKeep[$key] = true;
                 } else {
                     // Create new permission
-                    $permission = new RoleDataAccess();
+                    $permission = new RoleDataAccess(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
                     $role = $this->entityManager->getReference(Role::class, $roleId);
                     assert($role instanceof Role);
                     $resourceTypeLookup = $this->entityManager->getReference(Lookup::class, $resourceTypeId);

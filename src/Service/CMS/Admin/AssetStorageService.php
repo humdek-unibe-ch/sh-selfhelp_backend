@@ -9,6 +9,8 @@
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Asset;
+use App\Service\Core\PublicId;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -51,6 +53,7 @@ class AssetStorageService
     public function __construct(
         private readonly string $storageDir,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -252,19 +255,7 @@ class AssetStorageService
      */
     public function generateUuid(): string
     {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        $hex = bin2hex($bytes);
-
-        return sprintf(
-            '%s-%s-%s-%s-%s',
-            substr($hex, 0, 8),
-            substr($hex, 8, 4),
-            substr($hex, 12, 4),
-            substr($hex, 16, 4),
-            substr($hex, 20, 12)
-        );
+        return PublicId::generate();
     }
 
     /**
@@ -288,7 +279,7 @@ class AssetStorageService
      */
     private function removeStaleTemporaryFiles(string $root): void
     {
-        $limit = time() - self::STALE_TEMP_SECONDS;
+        $limit = $this->clock->now()->getTimestamp() - self::STALE_TEMP_SECONDS;
         foreach (glob($root . '/.*.part') ?: [] as $path) {
             $modified = @filemtime($path);
             if (is_file($path) && $modified !== false && $modified < $limit && !@unlink($path)) {

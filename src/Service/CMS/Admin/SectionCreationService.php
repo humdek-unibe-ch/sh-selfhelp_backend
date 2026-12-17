@@ -23,6 +23,7 @@ use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
 use App\Repository\StyleRepository;
 use App\Service\Core\UserContextAwareService;
+use Psr\Clock\ClockInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -44,6 +45,7 @@ class SectionCreationService extends BaseService
         private readonly TransactionService $transactionService,
         private readonly NavigationCacheInvalidator $navigationCacheInvalidator,
         private readonly FormListNestingGuard $formListNestingGuard,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -77,7 +79,7 @@ class SectionCreationService extends BaseService
             if ($name) {
             $section->setName($name);
             } else {
-                $section->setName(time() . '-' . $style->getName());
+                $section->setName($this->clock->now()->getTimestamp() . '-' . $style->getName());
             }
             $section->setStyle($style);
             $this->entityManager->persist($section);
@@ -184,7 +186,7 @@ class SectionCreationService extends BaseService
             if ($name) {
             $childSection ->setName($name);
             } else {
-            $childSection ->setName(time() . '-' . $style->getName());
+            $childSection ->setName($this->clock->now()->getTimestamp() . '-' . $style->getName());
             }
             $childSection->setStyle($style);
             $this->entityManager->persist($childSection);

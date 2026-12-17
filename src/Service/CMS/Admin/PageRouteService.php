@@ -15,10 +15,12 @@ use App\Repository\PageRouteRepository;
 use App\Routing\PageRouteResolverService;
 use App\Routing\RouteConflictValidator;
 use App\Service\Core\BaseService;
+use App\Service\Core\PublicId;
 use App\Service\Revision\Kind\PageAccessRevisionAdapter;
 use App\Service\Revision\RevisionRecorder;
 use App\Service\Revision\RevisionWrite;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -42,6 +44,7 @@ class PageRouteService extends BaseService
         private readonly PageRouteResolverService $routeResolver,
         private readonly RevisionRecorder $recorder,
         private readonly PageAccessRevisionAdapter $pageAccess,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -73,7 +76,9 @@ class PageRouteService extends BaseService
         $requirements = [];
         if (preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $url, $found) > 0) {
             foreach ($found[1] as $name) {
-                if ($name === 'nav' || $name === 'id' || str_ends_with($name, '_id')) {
+                if ($name === 'record_id') {
+                    $requirements[$name] = PublicId::PATTERN;
+                } elseif ($name === 'nav' || $name === 'id' || str_ends_with($name, '_id')) {
                     $requirements[$name] = '\\d+';
                 }
             }
@@ -201,7 +206,7 @@ class PageRouteService extends BaseService
             if ($id !== null && isset($existingById[$id])) {
                 $route = $existingById[$id];
             } else {
-                $route = new PageRoute();
+                $route = new PageRoute(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
                 $route->setPage($page);
                 $this->entityManager->persist($route);
             }
@@ -211,7 +216,7 @@ class PageRouteService extends BaseService
             $route->setIsCanonical($item['is_canonical']);
             $route->setIsActive($item['is_active']);
             $route->setPriority($item['priority']);
-            $route->setUpdatedAt(new \DateTimeImmutable());
+            $route->setUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
 
             if ($id !== null && isset($existingById[$id])) {
                 $keptIds[$id] = true;
@@ -253,7 +258,8 @@ class PageRouteService extends BaseService
                 $requirements = [];
                 foreach ($item['requirements'] as $key => $value) {
                     if (is_scalar($value)) {
-                        $requirements[(string) $key] = (string) $value;
+                        $name = (string) $key;
+                        $requirements[$name] = $name === 'record_id' ? PublicId::PATTERN : (string) $value;
                     }
                 }
                 if ($requirements === []) {

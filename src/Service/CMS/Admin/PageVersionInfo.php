@@ -47,7 +47,7 @@ final readonly class PageVersionInfo
      * @param array<string, mixed> $header a header of {@see \App\Service\Revision\RevisionJournal::header()}
      * @param array<string, mixed>|null $metadata
      */
-    public static function fromHeader(int $pageId, array $header, ?array $metadata): self
+    public static function fromHeader(int $pageId, array $header, ?array $metadata, \DateTimeImmutable $now): self
     {
         $actor = $header['actor'] ?? null;
         $createdBy = null;
@@ -59,7 +59,7 @@ final readonly class PageVersionInfo
             $pageId,
             is_int($header['version'] ?? null) ? $header['version'] : 0,
             is_string($header['label'] ?? null) ? $header['label'] : null,
-            self::date($header['created_at'] ?? null) ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            self::date($header['created_at'] ?? null) ?? $now,
             self::date($header['published_at'] ?? null),
             $createdBy,
             $metadata,

@@ -14,6 +14,8 @@ use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\Core\BaseService;
 use App\Service\Core\ConditionService;
 use App\Service\Core\InterpolationService;
+use App\Service\Core\PublicId;
+use App\Service\Core\UserClock;
 use App\Service\Sync\ClockBoundaries;
 
 /**
@@ -46,6 +48,7 @@ class SectionTreeProcessor extends BaseService
         private readonly ClockBoundaries $clockBoundaries,
         private readonly SectionDataConfigLoader $dataConfigLoader,
         private readonly LoopRowResolver $loopRows,
+        private readonly UserClock $userClock,
     ) {
     }
 
@@ -89,7 +92,7 @@ class SectionTreeProcessor extends BaseService
             $this->dataConfigLoader->retrieveSectionData($section, $parentData, $languageId, $rowTemplate);
 
             // Step 4: Merge parent data with newly retrieved data efficiently
-            $sectionData = $this->mergeDataEfficiently($parentData, $this->asArray($section['retrieved_data'] ?? []));
+            $sectionData = $this->withBareUserId($this->mergeDataEfficiently($parentData, $this->publicIdsInScopes($this->asArray($section['retrieved_data'] ?? []))));
 
             // Step 4b: Guarantee the public route scope ({{route.*}}) survives
             // data binding. A retrieved scope accidentally named `route` must
@@ -103,14 +106,14 @@ class SectionTreeProcessor extends BaseService
             $isRepeater = $styleName === StyleNames::STYLE_LOOP;
             $entryRows = [];
             if ($isRepeater) {
-                $entryRows = $this->loopRows->rows($section, $sectionData);
+                $entryRows = $this->loopRows->rows($section, $sectionData, $userId);
             }
 
             // Step 5: CRITICAL - Interpolate ALL content fields using combined data
             // Now we have both parent data and newly retrieved data available
             // (The condition of a section in a row template is not interpolated as text, not even in debug mode:
             // its tokens are resolved in the decoded condition at Step 6.)
-            $this->applyOptimizedInterpolationPass($section, $sectionData, !$rowTemplate);
+            $this->applyOptimizedInterpolationPass($section, $sectionData, !$rowTemplate, $userId);
 
             // Step 6: Evaluate condition using fully interpolated data.
             // $languageId is propagated so conditions that reference the `language`
@@ -234,7 +237,7 @@ class SectionTreeProcessor extends BaseService
             foreach ($row as $key => $value) {
                 $rowArray[(string) $key] = $value;
             }
-            $keyed[] = $rowArray;
+            $keyed[] = $this->withPublicIds($rowArray);
         }
 
         $dataTable = $this->dataService->getDataTableById($dataTableId);
@@ -301,7 +304,7 @@ class SectionTreeProcessor extends BaseService
     {
         $hydrated = [];
         foreach ($rows as $row) {
-            $rowData = array_merge($sectionData, $row);
+            $rowData = array_merge($sectionData, $this->withPublicIds($this->stringKeys($row)));
             if (isset($sectionData['route'])) {
                 $rowData['route'] = $sectionData['route'];
             }
@@ -331,6 +334,82 @@ class SectionTreeProcessor extends BaseService
     }
 
     /**
+     * Interpolation sees the public ids of a person and a record. The engine still
+     * keeps the integer keys on the same rows for ownership and writes.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function withPublicIds(array $row): array
+    {
+        $publicId = $row['public_id'] ?? null;
+        if (is_string($publicId) && PublicId::isValid($publicId)) {
+            $row['record_id'] = $publicId;
+        }
+        if (array_key_exists('owner_public_id', $row)) {
+            $owner = $row['owner_public_id'];
+            $row['id_users'] = is_string($owner) && PublicId::isValid($owner) ? $owner : '';
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param array<array-key, mixed> $scopes
+     * @return array<array-key, mixed>
+     */
+    private function publicIdsInScopes(array $scopes): array
+    {
+        foreach ($scopes as $name => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if (array_is_list($value)) {
+                $rows = [];
+                foreach ($value as $row) {
+                    $rows[] = is_array($row) ? $this->withPublicIds($this->stringKeys($row)) : $row;
+                }
+                $scopes[$name] = $rows;
+                continue;
+            }
+            $scopes[$name] = $this->withPublicIds($this->stringKeys($value));
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * @param array<array-key, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function stringKeys(array $row): array
+    {
+        $out = [];
+        foreach ($row as $key => $value) {
+            $out[(string) $key] = $value;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Page texts may still name the viewer as `{{user_id}}`. System values live under `system`,
+     * so the same public id is also offered at the top level. Other flat system names stay unset.
+     *
+     * @param array<array-key, mixed> $interpolationData
+     * @return array<array-key, mixed>
+     */
+    private function withBareUserId(array $interpolationData): array
+    {
+        $system = $interpolationData['system'] ?? null;
+        if (is_array($system) && array_key_exists('user_id', $system)) {
+            $interpolationData['user_id'] = $system['user_id'];
+        }
+
+        return $interpolationData;
+    }
+
+    /**
      * Efficiently merge parent and section data
      * Avoids unnecessary array_merge when one array is empty
      *
@@ -356,7 +435,7 @@ class SectionTreeProcessor extends BaseService
      * @param array<string, mixed> &$section The section to interpolate
      * @param array<array-key, mixed> $interpolationData The combined data to use for interpolation
      */
-    private function applyOptimizedInterpolationPass(array &$section, array $interpolationData, bool $conditionAsText = true): void
+    private function applyOptimizedInterpolationPass(array &$section, array $interpolationData, bool $conditionAsText = true, ?int $userId = null): void
     {
         if (empty($interpolationData)) {
             return;
@@ -366,7 +445,7 @@ class SectionTreeProcessor extends BaseService
         $isDebugEnabled = isset($section['debug']) && $section['debug'];
         $interpolateCondition = $isDebugEnabled && $conditionAsText;
 
-        $this->noteClockTexts($section);
+        $this->noteClockTexts($section, $userId);
 
         // Update section's retrieved_data for interpolation access
         $section['retrieved_data'] = $interpolationData;
@@ -399,19 +478,21 @@ class SectionTreeProcessor extends BaseService
      *
      * @param array<string, mixed> $section
      */
-    private function noteClockTexts(array $section): void
+    private function noteClockTexts(array $section, ?int $userId): void
     {
+        $now = $this->userClock->now($userId)->getTimestamp();
+        $offset = $this->userClock->offsetSeconds($userId);
         foreach (['css', 'css_mobile'] as $field) {
             if (isset($section[$field]) && is_string($section[$field])) {
-                $this->clockBoundaries->noteText($section[$field]);
+                $this->clockBoundaries->noteText($section[$field], $now, $offset);
             }
         }
         if (isset($section['content'])) {
-            $this->clockBoundaries->noteTexts($section['content']);
+            $this->clockBoundaries->noteTexts($section['content'], $now, $offset);
         }
         foreach ($section as $fieldValue) {
             if (is_array($fieldValue) && isset($fieldValue['content']) && is_string($fieldValue['content'])) {
-                $this->clockBoundaries->noteText($fieldValue['content']);
+                $this->clockBoundaries->noteText($fieldValue['content'], $now, $offset);
             }
         }
     }

@@ -16,6 +16,7 @@ use App\Repository\PageSearchIndexRepository;
 use App\Service\Core\BaseService;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * Maintains the searchable text projection used by {@see NavigationSearchService}.
@@ -31,7 +32,6 @@ class NavigationSearchIndexService extends BaseService
         'json_config',
         'css',
         'css_mobile',
-        'firebase_config',
         'own_entries_only',
         'data_table',
     ];
@@ -41,6 +41,7 @@ class NavigationSearchIndexService extends BaseService
         private readonly PageRepository $pageRepository,
         private readonly PageSearchIndexRepository $pageSearchIndexRepository,
         private readonly LanguageRepository $languageRepository,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -67,11 +68,12 @@ class NavigationSearchIndexService extends BaseService
                 continue;
             }
 
+            $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
             $row = $this->pageSearchIndexRepository->findOneByPageAndLanguage($pageId, $languageId)
-                ?? (new PageSearchIndex())->setPage($page)->setLanguage($language);
-            $row->setTitleText($projection['title']);
-            $row->setDescriptionText($projection['description']);
-            $row->setBodyText($projection['body']);
+                ?? (new PageSearchIndex($now))->setPage($page)->setLanguage($language);
+            $row->setTitleText($projection['title'], $now);
+            $row->setDescriptionText($projection['description'], $now);
+            $row->setBodyText($projection['body'], $now);
             $this->entityManager->persist($row);
         }
 

@@ -15,6 +15,7 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -31,6 +32,7 @@ class AdminUserActivationService extends BaseService
         private readonly LoggerInterface $logger,
         private readonly AdminUserReader $reader,
         private readonly AdminUserWriteRunner $writes,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -152,13 +154,15 @@ class AdminUserActivationService extends BaseService
                 throw ServiceException::withText('validation_code_already_used', 'Validation code already used', Response::HTTP_BAD_REQUEST);
             }
             $existingCode->setUser($user);
-            $existingCode->setConsumed(new \DateTime());
+            $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+            $existingCode->setConsumed($now);
         } else {
-            $validationCode = new ValidationCode();
+            $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+            $validationCode = new ValidationCode($now);
             $validationCode->setCode($code);
             $validationCode->setUser($user);
-            $validationCode->setCreated(new \DateTime());
-            $validationCode->setConsumed(new \DateTime());
+            $validationCode->setCreated($now);
+            $validationCode->setConsumed($now);
             $this->entityManager->persist($validationCode);
         }
     }

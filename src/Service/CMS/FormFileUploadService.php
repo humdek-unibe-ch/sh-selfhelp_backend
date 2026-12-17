@@ -9,11 +9,14 @@
 namespace App\Service\CMS;
 
 use App\Exception\ServiceException;
+use App\Repository\DataRowRepository;
 use App\Service\Core\BaseService;
+use App\Service\Core\PublicId;
 use App\Util\DeletedFilter;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,7 +45,9 @@ class FormFileUploadService extends BaseService
         private readonly LoggerInterface $logger,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
         private readonly EntityManagerInterface $entityManager,
-        private readonly FormFileValidator $fileValidator
+        private readonly FormFileValidator $fileValidator,
+        private readonly ClockInterface $clock,
+        private readonly DataRowRepository $rows,
     ) {
     }
 
@@ -52,9 +57,9 @@ class FormFileUploadService extends BaseService
      *
      * @return array{absolutePath: string, dataTableId: int, ownerId: int|null, public: bool}|null
      */
-    public function findRecordFile(int $recordId, string $field, int $index = 0): ?array
+    public function findRecordFile(string $recordPublicId, string $field, int $index = 0): ?array
     {
-        $files = $this->findRecordFiles($recordId, $field);
+        $files = $this->findRecordFiles($recordPublicId, $field);
         $absolutePath = $files['absolutePaths'][$index] ?? null;
         if ($files === null || $absolutePath === null) {
             return null;
@@ -108,7 +113,25 @@ class FormFileUploadService extends BaseService
      *
      * @return array{absolutePaths: non-empty-list<string>, dataTableId: int, ownerId: int|null, public: bool}|null
      */
-    public function findRecordFiles(int $recordId, string $field): ?array
+    public function findRecordFiles(string $recordPublicId, string $field): ?array
+    {
+        if (!PublicId::isValid($recordPublicId)) {
+            return null;
+        }
+        $recordId = $this->rows->findIdByPublicId($recordPublicId);
+        if ($recordId === null) {
+            return null;
+        }
+
+        return $this->findRecordFilesById($recordId, $field);
+    }
+
+    /**
+     * The same lookup as {@see findRecordFiles()} by the internal record id.
+     *
+     * @return array{absolutePaths: non-empty-list<string>, dataTableId: int, ownerId: int|null, public: bool}|null
+     */
+    public function findRecordFilesById(int $recordId, string $field): ?array
     {
         $connection = $this->entityManager->getConnection();
         $row = $connection->fetchAssociative(
@@ -552,7 +575,7 @@ class FormFileUploadService extends BaseService
         $safeName = preg_replace('/[^a-zA-Z0-9\-_\.]/', '_', pathinfo($safeName, PATHINFO_FILENAME));
 
         // Generate unique filename to prevent conflicts
-        $timestamp = time();
+        $timestamp = $this->clock->now()->getTimestamp();
         $random = bin2hex(random_bytes(4));
 
         return sprintf('%d_%s_%s.%s', $timestamp, $random, $safeName, $extension);

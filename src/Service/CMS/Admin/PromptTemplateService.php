@@ -10,6 +10,7 @@ namespace App\Service\CMS\Admin;
 
 use App\Repository\LanguageRepository;
 use App\Service\CMS\Translation\TranslationResolver;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -36,7 +37,8 @@ class PromptTemplateService
         private readonly LanguageRepository $languageRepository,
         private readonly TranslationResolver $translationResolver,
         #[Autowire('%kernel.project_dir%')]
-        private readonly string $projectDir
+        private readonly string $projectDir,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -100,7 +102,7 @@ class PromptTemplateService
     private function renderCatalog(array $schema): string
     {
         $lines = [];
-        $lines[] = '> Catalog regenerated: ' . (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $lines[] = '> Catalog regenerated: ' . \DateTimeImmutable::createFromInterface($this->clock->now())->format(\DateTimeInterface::ATOM);
         $lines[] = '';
         foreach ($this->renderLanguageContract() as $languageLine) {
             $lines[] = $languageLine;

@@ -18,6 +18,7 @@ use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListLayout;
 use App\Service\Core\BaseService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * Sole writer of {@see CmsApp} hub FKs.
@@ -32,6 +33,7 @@ final class CmsAppHubSyncService extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PageSectionsReader $pageSections,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -69,7 +71,7 @@ final class CmsAppHubSyncService extends BaseService
         $app->setCmsDetailPage($byRole[CmsAppRole::CMS_DETAIL] ?? null);
         $app->setPublicListPage($byRole[CmsAppRole::PUBLIC_LIST] ?? null);
         $app->setPublicDetailPage($byRole[CmsAppRole::PUBLIC_DETAIL] ?? null);
-        $app->touchUpdatedAt();
+        $app->touchUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $this->entityManager->flush();
     }
 
@@ -83,7 +85,7 @@ final class CmsAppHubSyncService extends BaseService
         $app->setCmsDetailPage(null);
         $app->setPublicListPage(null);
         $app->setPublicDetailPage(null);
-        $app->touchUpdatedAt();
+        $app->touchUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $this->entityManager->flush();
     }
 
