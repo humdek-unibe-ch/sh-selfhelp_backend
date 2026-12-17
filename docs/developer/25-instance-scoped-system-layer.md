@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-10 (mobile minimum and recommended defaults `0.3.0`); 2026-12-08 (`SystemUpdateService` split: preflight in `SystemUpdatePreflight`, manager side in `SystemUpdateManagerLoop`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
+Last verified: 2026-12-16 (maintenance and plugin safe mode are lock files only, D316); 2026-12-10 (mobile minimum and recommended defaults `0.3.0`); 2026-12-08 (`SystemUpdateService` split: preflight in `SystemUpdatePreflight`, manager side in `SystemUpdateManagerLoop`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
 Source of truth: `src/Entity/System/`, `src/Service/System/`, `src/Controller/Api/V1/Admin/SystemController.php`, `src/Controller/Api/V1/Manager/SystemManagerController.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, and `config/schemas/api/v1`.
 
 The **system layer** lets a CMS admin view this instance's version and health,
@@ -38,7 +38,7 @@ work. Two hard rules follow and are enforced in code:
 | Service | `SystemUpdateService` | Entry point of the admin and manager controllers: cross-instance guard, release lists, update requests; hands preflight and manager calls to the two classes below. |
 | Service | `SystemUpdatePreflight` | Compatibility preflight of a core, frontend or mobile-preview update (registry metadata, installed plugins, running versions). The check codes and statuses are `SystemUpdateService` constants. |
 | Service | `SystemUpdateManagerLoop` | Status of the latest operation, manager-loop facts (last seen, stale request), claim of a pending operation, manager status write-back. Holds the manager token (`config/services.yaml`). |
-| Service | `MaintenanceModeService` | Maintenance-mode state + the `TPFWB_MAINTENANCE_MODE` env hard switch. |
+| Service | `MaintenanceModeService` | Maintenance-mode state from `var/maintenance_mode.lock` only. |
 | Service | `SystemInstanceService` | Server-derived instance identity + read-only safe-mode flag. |
 | Service | `SystemAdvisoryService` | Filters the registry advisory feed to advisories affecting installed components. |
 | Reader | `SystemRegistryReader` | The ONE registry reader for the system layer: a fail-soft adapter over the **signed** `UnifiedRegistryClient` (the same client the plugin install/Available flow uses). Core release metadata for the preflight is Ed25519-verified before it is trusted; an unsigned/tampered release degrades to `null`. The earlier unsigned `HttpSystemRegistryGateway` has been removed. |
@@ -105,12 +105,10 @@ Notes:
 
 - `requestUpdate()` runs the **cross-instance guard first**: any `instance_id` in
   the body is denied before validation.
-- `setMaintenance()` refuses to disable while the env hard switch
-  `TPFWB_MAINTENANCE_MODE` is set, returning **409 Conflict** with a clear
-  message (clear it in the instance environment instead).
+- Maintenance is the lock file only. The CMS may enable and disable it.
 - Safe mode is **read-only** from the web. It is toggled by the operator via
-  `TPFWB_DISABLE_PLUGINS` or the `tpfwb:safe-mode` CLI; the system layer
-  only surfaces it.
+  the `tpfwb:safe-mode` CLI (the lock file `var/plugin_safe_mode.lock`); the
+  system layer only surfaces it.
 
 ## Manager loop API (manager-to-CMS, token-gated)
 
@@ -199,10 +197,8 @@ restore performed by the manager.
 | Env var | Purpose |
 | --- | --- |
 | `TPFWB_MANAGER_TOKEN` | Per-instance bearer token for the manager loop. Empty = loop disabled. |
-| `TPFWB_MAINTENANCE_MODE` | Hard switch that forces maintenance mode on; cannot be cleared from the web. |
 | `TPFWB_MOBILE_APP_MINIMUM_VERSION` | Raises the minimum supported mobile release above the backend default of `0.3.0`. |
 | `TPFWB_MOBILE_APP_RECOMMENDED_VERSION` | Raises the recommended mobile release above the backend default of `0.3.0`. The effective recommendation is at least the effective minimum. |
-| `TPFWB_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via `tpfwb:safe-mode`). |
 
 Leave either mobile version variable empty to use its backend default. Both accept
 `MAJOR.MINOR.PATCH` with an optional SemVer prerelease. An invalid value is logged at

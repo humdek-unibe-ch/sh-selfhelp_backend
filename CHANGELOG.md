@@ -1800,7 +1800,7 @@ development builds.
 ### Manager probe and release floors
 
 - `tpfwb:maintenance --format=json` prints one JSON line of the maintenance
-  state (`enabled`, `forced_by_env`, `message`, `since`, `updated_by`) for the
+  state (`enabled`, `message`, `since`, `updated_by`) for the
   TPF Workbench Manager backup probe; the default text output is unchanged.
 - `release-manifest.json` floors: `supports.frontend` `>=0.1.70 <0.2.0`,
   `supports.manager` `>=1.7.0`.

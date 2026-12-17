@@ -3,7 +3,7 @@
 - **Audience:** plugin authors, operators and backend developers.
 - **Status:** active.
 - **Applies to:** TPF Workbench backend 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten: the earlier page claimed runtime capability guards, a frozen TS API and limits on env access that do not exist).
+- **Last verified:** 2026-12-16 (safe mode is the lock file only, D316); 2026-11-30 (rewritten: the earlier page claimed runtime capability guards, a frozen TS API and limits on env access that do not exist).
 - **Source of truth:** `src/Plugin/Security/`, `src/Plugin/Manifest/ManifestResolver.php`, `src/Plugin/Lifecycle/`, workspace `concepts/plugins.md` and `concepts/rules.md` section 7.
 
 ## Plugins are trusted code
@@ -21,7 +21,7 @@ A plugin's backend is a Symfony bundle in the host process and its web part is J
 | Catalogue rows | Routes, permissions, lookups, styles and fields are declared in the manifest and written by the host installer, tagged with the plugin id | `PluginApiRouteSynchronizer`, `PluginCatalogueSynchronizer` (rule 7.8) |
 | Route permissions | Plugin routes are rows in `api_routes`; `ApiSecurityListener` checks their permissions like core routes; a public route is declared `"public": true` | [api-security-architecture.md](../developer/api-security-architecture.md) |
 | Operations | Install, update, uninstall and purge run in the worker, one at a time, each recorded in `plugin_operations` with a rollback plan | [plugin-operations-and-rollback.md](./plugin-operations-and-rollback.md), [install-modes.md](./install-modes.md) |
-| Safe mode | `TPFWB_DISABLE_PLUGINS=true` or `php bin/console tpfwb:safe-mode --enable` boots the core without plugin bundles | `SafeModeCommand`, `PluginSafeMode` |
+| Safe mode | `php bin/console tpfwb:safe-mode --enable` (or `touch var/plugin_safe_mode.lock`) boots the core without plugin bundles | `SafeModeCommand`, `PluginSafeMode` |
 | Doctor | `php bin/console tpfwb:plugin:doctor` reports drift, failed operations and health | `PluginDoctorCommand` |
 
 ## Decided, not built

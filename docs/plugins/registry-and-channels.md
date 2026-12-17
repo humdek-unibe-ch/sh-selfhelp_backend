@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-05 (the registry parity tests: the core release always, plugin releases when the registry lists any); 2026-12-04 (an old inline registry is skipped with a warning; a registry install needs `releaseUrl`; the secret header is read by `PluginAdminService`); the rest 2026-06-09.
+Last verified: 2026-12-16 (the system registry URL comes from `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` only, D316); 2026-12-05 (the registry parity tests: the core release always, plugin releases when the registry lists any); 2026-12-04 (an old inline registry is skipped with a warning; a registry install needs `releaseUrl`; the secret header is read by `PluginAdminService`); the rest 2026-06-09.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Plugins come from one or more **plugin sources** (registry URLs, Git
@@ -48,9 +48,9 @@ Where sources are actually defined:
   `Version20260522110723`.
 - Operators manage additional rows through
   `GET/POST/PUT/DELETE /cms-api/v1/admin/plugins/sources`.
-- `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` is only an env override for
-  the effective URL of the seeded `humdek-public` source; it does not
-  replace the DB-backed source model.
+- The seeded `humdek-public` row stores an empty URL. Its live URL is
+  always `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL`. Custom sources keep the
+  URL stored in `plugin_sources`.
 
 ## Release channels
 

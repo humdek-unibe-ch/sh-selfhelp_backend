@@ -2624,7 +2624,7 @@ or env:
 
 ```dotenv
 TPFWB_SAFE_MODE=1
-TPFWB_DISABLE_PLUGINS=true
+# safe mode is the lock file var/plugin_safe_mode.lock
 ```
 
 Current backend already has plugin safe-mode concepts. The distribution plan should formalize a unified system safe-mode flow that can boot the instance without plugin runtime side effects.

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-16 (safe mode is the lock file only, D316); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This guide explains what happens when you restore a production database dump into a local backend and want to debug the CMS, especially the plugin system.
@@ -62,13 +62,11 @@ php bin/console tpfwb:safe-mode --enable
 
 This prevents Symfony from trying to load missing plugin bundle classes during boot.
 
-If even that cannot run because the kernel is already broken, set:
+If even that cannot run because the kernel is already broken, write the lock file:
 
-```ini
-TPFWB_DISABLE_PLUGINS=true
+```bash
+touch var/plugin_safe_mode.lock
 ```
-
-in `.env.local` temporarily.
 
 ### 3. Inspect the current state
 

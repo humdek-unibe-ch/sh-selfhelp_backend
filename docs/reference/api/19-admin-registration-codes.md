@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-16 (`GET /admin/registration-codes/{id}/history`, journal kind `registration_code`, D319); 2026-12-04.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -215,6 +215,14 @@ X7QP1NR4,Participants,Used,2026-06-01 08:00:00,2026-06-01 09:15:22,person@exampl
 
 **Permissions:** `admin.registration_code.read`
 
+### Code history
+
+**Endpoint:** `GET /cms-api/v1/admin/registration-codes/{id}/history`
+
+`{id}` is the code. Query `page`, `page_size`. The journal kind is `registration_code` (the code, its groups, when it was used, who used it). An unknown code is `404`. Shape `responses/admin/revision_history`.
+
+**Permissions:** `admin.registration_code.read`
+
 ## Permissions
 
 | Permission                          | Endpoint                                           |
@@ -222,6 +230,7 @@ X7QP1NR4,Participants,Used,2026-06-01 08:00:00,2026-06-01 09:15:22,person@exampl
 | `admin.registration_code.read`      | `GET /admin/registration-codes`                    |
 | `admin.registration_code.read`      | `GET /admin/registration-codes/stats`              |
 | `admin.registration_code.read`      | `GET /admin/registration-codes/export`             |
+| `admin.registration_code.read`      | `GET /admin/registration-codes/{id}/history`       |
 | `admin.registration_code.create`    | `POST /admin/registration-codes/generate`          |
 
 Both permissions are granted to the `admin` role by default (see migrations `Version20260529074436`, `Version20260601120000`, and `Version20260721085447` for the stats route).

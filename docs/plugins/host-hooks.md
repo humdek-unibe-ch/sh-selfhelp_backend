@@ -3,7 +3,7 @@
 Audience: Plugin authors.
 Status: active.
 Applies to: TPF Workbench core >= 0.1.52 for plugin API 0.2.0 (C1 to C30); core >= 0.2.0 for plugin API 0.3.0 (C31 to C35, the C20 additions, the journal API, the plugin seed and the `page_ref` of a plugin write); mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30, C35).
-Last verified: 2026-12-03 (`holds` and `rightsOn` read the core's caller holdings; an undeclared permission throws).
+Last verified: 2026-12-16 (plugin settings history, journal kind `plugin_settings`, D319); 2026-12-03 (`holds` and `rightsOn` read the core's caller holdings; an undeclared permission throws).
 Source of truth: the contracts in task `2026-11-25-plugin-resource-hooks` and the code under `src/Plugin`, `src/Service/Sync`, `src/Service/Versioning`.
 
 A plugin extends only through its manifest and these host services. It must not add its own cache, queue, settings store or rate limiter. Results of deferred work go through `DataService::saveData` with the revision door `job` so `table:` change notices fire. A public plugin endpoint decides like a core form (page + section, page ACL, settings from the stored section).
@@ -163,7 +163,7 @@ use App\Plugin\Settings\PluginSettingsInterface;
 $value = $settings->get($pluginId, 'api_key'); // envOverride wins, then stored, then default
 ```
 
-Admin routes: `GET`/`PUT /admin/plugins/{pluginId}/settings` (`admin.plugins.manage`). Secrets are encrypted; `PUT` omits keep a secret, `null` clears it. Uninstall keeps rows; purge deletes them.
+Admin routes: `GET`/`PUT /admin/plugins/{pluginId}/settings` (`admin.plugins.manage`). Secrets are encrypted; `PUT` omits keep a secret, `null` clears it. Uninstall keeps rows; purge deletes them. `GET /admin/plugins/{pluginId}/settings/history` (`admin.plugins.manage`) lists the journal kind `plugin_settings`. A secret is stored in that history as `changed (…<hint>)`, never as the value. An unknown plugin is `404`.
 
 ## C15 — Rate limits
 

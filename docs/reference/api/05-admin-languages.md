@@ -3,7 +3,7 @@
 - **Audience:** developers and integrators.
 - **Status:** active.
 - **Applies to:** TPF Workbench backend 0.2.0.
-- **Last verified:** 2026-12-12 (delete marks, restore, `deleted` query and `deleted_at`, D267; task `2026-12-11-database-fixes` P2); 2026-12-11 (`isDefault` on every language item, D261; the default is first also when the CMS setting is unset); 2026-12-09 (text store: languages are numbered from 1, there is no `all` row and no guard for id 1); 2026-11-30 (rewritten from the controller and service: response keys, the language-independent row, ordering; invented frontend samples removed).
+- **Last verified:** 2026-12-16 (`GET /admin/languages/{id}/history`, journal kind `language`, D319); 2026-12-12 (delete marks, restore, `deleted` query and `deleted_at`, D267; task `2026-12-11-database-fixes` P2); 2026-12-11 (`isDefault` on every language item, D261; the default is first also when the CMS setting is unset); 2026-12-09 (text store: languages are numbered from 1, there is no `all` row and no guard for id 1); 2026-11-30 (rewritten from the controller and service: response keys, the language-independent row, ordering; invented frontend samples removed).
 - **Source of truth:** `src/Controller/Api/V1/Admin/AdminLanguageController.php`, `src/Service/CMS/LanguageService.php`, `src/Service/CMS/LiveLanguages.php`, `config/schemas/api/v1/entities/languageEntity.json`, `config/schemas/api/v1/responses/languages/`, `config/schemas/api/v1/responses/admin/languages/delete_language.json`, `config/schemas/api/v1/responses/admin/restored.json`.
 
 A language is a row of `languages`: `id`, `locale` (for example `de-CH`), `language` (display name) and `csv_separator` (one character, used by CSV exports). Languages are numbered from 1 (`de-CH` = 1, `en-GB` = 2 on a fresh install) and every row is a real language. There is no `all` row and no language-independent row: a property has no language, and a text cannot exist without one. See [cms-translation.md](../../developer/cms-translation.md).
@@ -20,6 +20,7 @@ A language is never removed: delete marks it (`deleted_at`, `locale_live` become
 | `PUT /admin/languages/{id}` | `admin.language.update` | Any of `locale`, `language`, `csv_separator` | The updated live language; 404 when marked; 409 `name_taken` when the locale is used by another live language |
 | `DELETE /admin/languages/{id}` | `admin.language.update` | | `{ "deleted": true }` (`responses/admin/languages/delete_language`); 404 `language_not_found` when missing or already marked; 409 `language_is_default` when it is the effective default |
 | `POST /admin/languages/{id}/restore` | `admin.language.update` | | `{ "restored": true }` (`responses/admin/restored`); 404 when missing or not marked; 409 `name_taken` while a live language has its locale |
+| `GET /admin/languages/{id}/history` | `admin.language.read` | `page`, `page_size` | History of the language (kind `language`); 404 when the language does not exist. Shape `responses/admin/revision_history`. |
 
 Public reads: `GET /languages` (the language picker of the website and the app). That list is live languages only and never carries `deleted_at`.
 

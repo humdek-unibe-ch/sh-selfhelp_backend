@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend, core 0.1.43 and later.
-Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt is a text per language, `translations: [{ language_id, locale, alt }]` in the answers and `translations` as a JSON list in the upload and the edit, no `alt` field; the bundle is `tpfwb/asset-bundle` `3.0`, its import is all or nothing and answers `{ imported, warnings }`); 2026-11-30 (route list checked against `api-routes.json`).
+Last verified: 2026-12-16 (`GET /admin/asset-folders/{folderId}/history`, journal kind `asset_folder`, D319); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt is a text per language, `translations: [{ language_id, locale, alt }]` in the answers and `translations` as a JSON list in the upload and the edit, no `alt` field; the bundle is `tpfwb/asset-bundle` `3.0`, its import is all or nothing and answers `{ imported, warnings }`); 2026-11-30 (route list checked against `api-routes.json`).
 Source of truth: `AdminAssetController`, `AssetController`, `AdminAssetService`, `AssetAccessService`, `AssetFileTypes`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/` (`*asset*`), and migrations `Version20261103112133` and `Version20261112103337`.
 
 ## Core concepts
@@ -223,6 +223,9 @@ Organisation only; returned as a flat list, clients build the tree from
 | `DELETE /cms-api/v1/admin/asset-folders/{folderId}` | `admin.asset.delete` | - (marks the folder deleted) |
 | `POST /cms-api/v1/admin/asset-folders/{folderId}/restore` | `admin.asset.delete` | - (brings it back under its parent) |
 | `POST /cms-api/v1/admin/asset-folders/{folderId}/access` | `admin.asset.update` | `{ "group_ids"?: int[], "role_ids"?: int[] }` |
+| `GET /cms-api/v1/admin/asset-folders/{folderId}/history` | `admin.asset.read` | `page`, `page_size` |
+
+The folder history is the journal kind `asset_folder` (name, parent, deleted marker), newest first. An unknown folder is `404`.
 
 Response `data`: `[{ id, name, parent_id, asset_count, subtree_asset_count }]`;
 `asset_count` is the number of assets directly in the folder and
