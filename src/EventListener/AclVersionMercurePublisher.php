@@ -53,9 +53,9 @@ use Doctrine\ORM\Events;
 final class AclVersionMercurePublisher
 {
     /**
-     * Users whose `acl_version` changed in the flush that is running, by user id. Cleared in {@see postFlush()}.
+     * Users whose `acl_version` changed in the flush that is running, keyed by public id. Cleared in {@see postFlush()}.
      *
-     * @var array<int, int>
+     * @var array<string, string>
      */
     private array $pending = [];
 
@@ -81,7 +81,8 @@ final class AclVersionMercurePublisher
             if ($userId === null) {
                 continue;
             }
-            $this->pending[(int) $userId] = (int) $userId;
+            $publicId = $entity->getPublicId();
+            $this->pending[$publicId] = $publicId;
         }
     }
 
@@ -94,11 +95,11 @@ final class AclVersionMercurePublisher
         $batch = array_values($this->pending);
         $this->pending = [];
 
-        foreach ($batch as $userId) {
+        foreach ($batch as $userPublicId) {
             // The live-sync notice (`acl` to the user's sync topic) is queued here, at the same
             // persistence boundary, so every path that bumps the version (admin, bulk, import,
             // job, profile) is covered. It is sent once when the request or job is done.
-            $this->notifier->notify([$this->topics->syncUserTopic($userId)], [SyncTag::ACL]);
+            $this->notifier->notify([$this->topics->syncUserTopic($userPublicId)], [SyncTag::ACL]);
         }
     }
 }

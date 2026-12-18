@@ -92,8 +92,6 @@ class AdminUserImpersonationService extends BaseService
             );
         }
 
-        $tokenData = $this->jwtService->createImpersonationToken($targetUser, $currentUserId);
-
         // Audit trail. Logged against the *admin* (not the target) so the
         // `transactions.id_users` column points to the original actor.
         // We use the entity manager reference to avoid a second SELECT —
@@ -101,6 +99,7 @@ class AdminUserImpersonationService extends BaseService
         // exists; logUserTransaction only reads getId() / getName().
         $adminUser = $this->entityManager->getReference(\App\Entity\User::class, $currentUserId);
         assert($adminUser instanceof User);
+        $tokenData = $this->jwtService->createImpersonationToken($targetUser, $adminUser);
         $this->writes->log(
             LookupService::TRANSACTION_TYPES_UPDATE,
             $adminUser,
@@ -119,11 +118,9 @@ class AdminUserImpersonationService extends BaseService
         // does NOT abort the impersonation start; the client-side
         // setTimeout(expires_in) safety-net still tears the banner down.
         $expiresAt = $this->clock->now()->getTimestamp() + $this->asInt($tokenData['expires_in']);
-        $this->publishImpersonationEvent($targetUserId, [
+        $this->publishImpersonationEvent($targetUser->getPublicId(), [
             'active'         => true,
             'targetEmail'    => $targetUser->getEmail(),
-            'targetUserId'   => $targetUserId,
-            'adminUserId'    => $currentUserId,
             'expiresAt'      => $expiresAt,
             'expiresIn'      => $this->asInt($tokenData['expires_in']),
         ]);
@@ -142,9 +139,8 @@ class AdminUserImpersonationService extends BaseService
      * even if the cookie has leaked, and writes an audit entry against
      * the original admin (`adminUserId`).
      *
-     * @param int    $adminUserId       the admin id recovered from the JWT's
-     *                                  `act.sub`
-     * @param int    $targetUserId      the user being impersonated (`id_users`)
+     * @param int    $adminUserId       the admin id recovered from the request
+     * @param int    $targetUserId      the user being impersonated
      * @param string $impersonationToken the raw JWT we want to invalidate
      * @return array<string, mixed>
      */
@@ -171,11 +167,12 @@ class AdminUserImpersonationService extends BaseService
         // Mercure push so every open tab (impersonating session AND the
         // target's normal sessions) clears the banner instantly — this
         // is what replaces the old 5-second cookie poll on the client.
-        $this->publishImpersonationEvent($targetUserId, [
-            'active'       => false,
-            'targetUserId' => $targetUserId,
-            'adminUserId'  => $adminUserId,
-        ]);
+        $targetPublicId = $this->entityManager->getRepository(User::class)->findPublicIdById($targetUserId);
+        if ($targetPublicId !== null) {
+            $this->publishImpersonationEvent($targetPublicId, [
+                'active' => false,
+            ]);
+        }
 
         return ['stopped' => true];
     }
@@ -192,14 +189,14 @@ class AdminUserImpersonationService extends BaseService
      * gracefully into "banner disappears at TTL" instead of "banner
      * stuck forever".
      *
-     * @param int                  $targetUserId user whose topic we publish to
-     * @param array<string, mixed> $payload      will be JSON-encoded; must be UTF-8 safe
+     * @param string               $targetPublicId public id of the user whose topic we publish to
+     * @param array<string, mixed> $payload        will be JSON-encoded; must be UTF-8 safe
      */
-    private function publishImpersonationEvent(int $targetUserId, array $payload): void
+    private function publishImpersonationEvent(string $targetPublicId, array $payload): void
     {
         try {
             $this->mercureHub->publish(new Update(
-                $this->mercureTopics->userImpersonationTopic($targetUserId),
+                $this->mercureTopics->userImpersonationTopic($targetPublicId),
                 json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
                 true,
                 null,
@@ -207,9 +204,9 @@ class AdminUserImpersonationService extends BaseService
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('Failed to publish impersonation-status to Mercure hub', [
-                'target_user_id' => $targetUserId,
-                'active'         => $payload['active'] ?? null,
-                'exception'      => $e->getMessage(),
+                'target_public_id' => $targetPublicId,
+                'active'           => $payload['active'] ?? null,
+                'exception'        => $e->getMessage(),
             ]);
         }
     }

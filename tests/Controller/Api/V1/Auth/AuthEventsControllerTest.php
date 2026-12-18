@@ -62,12 +62,13 @@ final class AuthEventsControllerTest extends QaWebTestCase
     {
         $token = $this->loginAsQaUser();
         $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $publicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $token));
         $this->assertResponseSchema('responses/auth/events');
 
         $memberships = $this->service(AclStampService::class)->memberships($userId);
-        $expected = [$this->topics()->syncUserTopic($userId)];
+        $expected = [$this->topics()->syncUserTopic($publicId)];
         foreach (array_keys($memberships['groups']) as $groupId) {
             $expected[] = $this->topics()->syncGroupTopic($groupId);
         }
@@ -77,7 +78,7 @@ final class AuthEventsControllerTest extends QaWebTestCase
         $expected[] = $this->topics()->syncPublicTopic();
 
         self::assertSame($expected, $data['syncTopics'] ?? null);
-        self::assertStringContainsString("/sync/users/{$userId}", $this->coerceString($expected[0]));
+        self::assertStringContainsString("/sync/users/{$publicId}", $this->coerceString($expected[0]));
         self::assertSame([], array_diff($expected, $this->subscribeClaim($this->coerceString($data['token'] ?? ''))), 'The token authorises every sync topic.');
         self::assertContains($this->coerceString($data['impersonationTopic'] ?? ''), $this->subscribeClaim($this->coerceString($data['token'] ?? '')));
     }
@@ -85,18 +86,18 @@ final class AuthEventsControllerTest extends QaWebTestCase
     public function testNoSyncTopicOfAnotherUserIsListed(): void
     {
         $token = $this->loginAsQaUser();
-        $adminId = $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL);
+        $adminPublicId = $this->userPublicId(QaBaselineFixture::QA_ADMIN_EMAIL);
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $token));
 
         self::assertIsArray($data['syncTopics'] ?? null);
-        self::assertNotContains($this->topics()->syncUserTopic($adminId), $data['syncTopics']);
+        self::assertNotContains($this->topics()->syncUserTopic($adminPublicId), $data['syncTopics']);
     }
 
     public function testEventsReturnsBearerSubscriberToken(): void
     {
         $token = $this->loginAsQaUser();
-        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $publicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
 
         $envelope = $this->jsonRequest('GET', self::URI, null, $token);
         $data = $this->assertEnvelopeSuccess($envelope);
@@ -106,8 +107,8 @@ final class AuthEventsControllerTest extends QaWebTestCase
         self::assertIsString($data['hubUrl'] ?? null);
         self::assertNotSame('', $data['hubUrl']);
         self::assertArrayNotHasKey('topic', $data, 'The per-user ACL topic is retired: the access stamp and the `acl` notice replace it.');
-        self::assertStringContainsString("/users/{$userId}/impersonation", $this->coerceString($data['impersonationTopic'] ?? ''));
-        self::assertStringContainsString("/users/{$userId}/system-update", $this->coerceString($data['systemUpdateTopic'] ?? ''));
+        self::assertStringContainsString("/users/{$publicId}/impersonation", $this->coerceString($data['impersonationTopic'] ?? ''));
+        self::assertStringContainsString("/users/{$publicId}/system-update", $this->coerceString($data['systemUpdateTopic'] ?? ''));
         self::assertIsArray($data['pluginTopics'] ?? null);
         self::assertIsString($data['token'] ?? null);
         self::assertNotSame('', $data['token'], 'Bearer transport must return a non-empty subscriber JWT.');
@@ -115,6 +116,26 @@ final class AuthEventsControllerTest extends QaWebTestCase
         foreach ($this->subscribeClaim($this->coerceString($data['token'])) as $topic) {
             self::assertStringEndsNotWith('/acl', $topic, 'The token no longer authorises a per-user ACL topic.');
         }
+    }
+
+    public function testNoTopicNamesTheCallerByNumber(): void
+    {
+        $token = $this->loginAsQaUser();
+        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $publicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
+
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $token));
+
+        self::assertIsArray($data['topics'] ?? null);
+        foreach ($data['topics'] as $entry) {
+            self::assertIsArray($entry);
+            $topic = $this->coerceString($entry['topic'] ?? '');
+            self::assertStringNotContainsString('/users/' . $userId, $topic);
+            self::assertStringNotContainsString('/userId/' . $userId, $topic);
+        }
+        self::assertIsArray($data['syncTopics'] ?? null);
+        self::assertNotSame([], $data['syncTopics']);
+        self::assertStringEndsWith('/sync/users/' . $publicId, $this->coerceString($data['syncTopics'][0] ?? ''));
     }
 
     public function testEventsCookieTransportMovesTokenIntoCookie(): void
@@ -174,6 +195,16 @@ final class AuthEventsControllerTest extends QaWebTestCase
         self::assertIsArray($subscribe);
 
         return array_values(array_map(static fn (mixed $topic): string => is_string($topic) ? $topic : '', $subscribe));
+    }
+
+    private function userPublicId(string $email): string
+    {
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $user = $em->getRepository(User::class)->findOneBy(['email' => $email]);
+        self::assertInstanceOf(User::class, $user);
+
+        return $user->getPublicId();
     }
 
     private function userId(string $email): int

@@ -75,8 +75,8 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
     public function testTheTokenOfAUserHoldsTheirOwnTopicAndNoOtherUsers(): void
     {
         $this->installPlugin();
-        $mine = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
-        $theirs = $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL);
+        $mine = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
+        $theirs = $this->userPublicId(QaBaselineFixture::QA_ADMIN_EMAIL);
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::EVENTS, null, $this->loginAsQaUser()));
 
@@ -92,14 +92,14 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
     public function testEachUserGetsTheirOwnTopic(): void
     {
         $this->installPlugin();
-        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
-        $adminId = $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL);
+        $userPublicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
+        $adminPublicId = $this->userPublicId(QaBaselineFixture::QA_ADMIN_EMAIL);
 
         $admin = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::EVENTS, null, $this->loginAsQaAdmin()));
 
         $claim = $this->subscribeClaim($admin);
-        self::assertContains($this->topic(QaPlatformPluginFixture::TOPIC, $adminId), $claim);
-        self::assertNotContains($this->topic(QaPlatformPluginFixture::TOPIC, $userId), $claim);
+        self::assertContains($this->topic(QaPlatformPluginFixture::TOPIC, $adminPublicId), $claim);
+        self::assertNotContains($this->topic(QaPlatformPluginFixture::TOPIC, $userPublicId), $claim);
     }
 
     public function testAGuestGetsNoTopicOfAUser(): void
@@ -126,15 +126,15 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
     public function testATopicThatRequiresAPermissionGoesOnlyToUsersWhoHoldIt(): void
     {
         $this->installPlugin();
-        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
-        $adminId = $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL);
+        $userPublicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
+        $adminPublicId = $this->userPublicId(QaBaselineFixture::QA_ADMIN_EMAIL);
 
         $user = $this->subscribeClaim($this->assertEnvelopeSuccess($this->jsonRequest('GET', self::EVENTS, null, $this->loginAsQaUser())));
         $admin = $this->subscribeClaim($this->assertEnvelopeSuccess($this->jsonRequest('GET', self::EVENTS, null, $this->loginAsQaAdmin())));
 
-        self::assertNotContains($this->topic(QaPlatformPluginFixture::RESTRICTED_TOPIC, $userId), $user);
-        self::assertContains($this->topic(QaPlatformPluginFixture::RESTRICTED_TOPIC, $adminId), $admin);
-        self::assertNotContains($this->topic(QaPlatformPluginFixture::RESTRICTED_TOPIC, $userId), $admin);
+        self::assertNotContains($this->topic(QaPlatformPluginFixture::RESTRICTED_TOPIC, $userPublicId), $user);
+        self::assertContains($this->topic(QaPlatformPluginFixture::RESTRICTED_TOPIC, $adminPublicId), $admin);
+        self::assertNotContains($this->topic(QaPlatformPluginFixture::RESTRICTED_TOPIC, $userPublicId), $admin);
     }
 
     // -- publishing to one user ---------------------------------------------------------------
@@ -143,6 +143,7 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
     {
         $this->installPlugin();
         $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $userPublicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
 
         $this->publisher->publish(
             QaPlatformPluginFixture::PLUGIN_ID,
@@ -153,7 +154,7 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
 
         self::assertCount(1, $this->hub->getUpdates());
         $update = $this->hub->getUpdates()[0];
-        self::assertSame([$this->topic(QaPlatformPluginFixture::TOPIC, $userId)], $update->getTopics());
+        self::assertSame([$this->topic(QaPlatformPluginFixture::TOPIC, $userPublicId)], $update->getTopics());
         self::assertTrue($update->isPrivate(), 'An update for one user is never public.');
         self::assertSame(
             json_encode(
@@ -175,11 +176,12 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
 
     public function testAnUpdateForAUserStaysPrivateWhenThePluginAsksForAPublicOne(): void
     {
+        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
         $this->publisher->publish(
             QaPlatformPluginFixture::PLUGIN_ID,
             QaPlatformPluginFixture::TOPIC,
             ['percent' => 1],
-            ['audience' => 'user', 'topicParams' => ['userId' => 7], 'private' => false],
+            ['audience' => 'user', 'topicParams' => ['userId' => $userId], 'private' => false],
         );
 
         self::assertCount(1, $this->hub->getUpdates());
@@ -188,14 +190,16 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
 
     public function testAUserIdGivenAsDigitsIsAccepted(): void
     {
+        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $userPublicId = $this->userPublicId(QaBaselineFixture::QA_USER_EMAIL);
         $this->publisher->publish(
             QaPlatformPluginFixture::PLUGIN_ID,
             QaPlatformPluginFixture::TOPIC,
             [],
-            ['audience' => 'user', 'topicParams' => ['userId' => '12']],
+            ['audience' => 'user', 'topicParams' => ['userId' => (string) $userId]],
         );
 
-        self::assertSame([$this->topic(QaPlatformPluginFixture::TOPIC, 12)], $this->hub->getUpdates()[0]->getTopics());
+        self::assertSame([$this->topic(QaPlatformPluginFixture::TOPIC, $userPublicId)], $this->hub->getUpdates()[0]->getTopics());
     }
 
     /**
@@ -270,10 +274,18 @@ final class PluginRealtimeUserAudienceTest extends QaWebTestCase
         );
     }
 
-    /** The address of the topic `$key` of the QA plugin for the user `$userId`. */
-    private function topic(string $key, int $userId): string
+    /** The address of the topic `$key` of the QA plugin for the user `$userPublicId`. */
+    private function topic(string $key, string $userPublicId): string
     {
-        return $this->publisher->resolveTopicIri(QaPlatformPluginFixture::PLUGIN_ID, $key, ['userId' => $userId]);
+        return $this->publisher->resolveTopicIri(QaPlatformPluginFixture::PLUGIN_ID, $key, ['userId' => $userPublicId]);
+    }
+
+    private function userPublicId(string $email): string
+    {
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => $email]);
+        self::assertInstanceOf(User::class, $user);
+
+        return $user->getPublicId();
     }
 
     /**

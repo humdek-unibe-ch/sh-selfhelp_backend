@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sync;
 
+use App\Repository\UserRepository;
 use App\Service\Core\LookupService;
 use App\Service\Mercure\MercureTopicResolver;
 use Doctrine\DBAL\ParameterType;
@@ -34,6 +35,7 @@ final class SyncAudienceResolver
         private readonly LookupService $lookupService,
         private readonly MercureTopicResolver $topics,
         private readonly PageTableReadIndex $tableReads,
+        private readonly UserRepository $users,
     ) {
     }
 
@@ -79,8 +81,9 @@ final class SyncAudienceResolver
     public function tableTopics(int $tableId, ?int $ownerUserId): array
     {
         $topics = $this->editorTopics(LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId);
-        if ($ownerUserId !== null && $ownerUserId > 0) {
-            $topics[] = $this->topics->syncUserTopic($ownerUserId);
+        $ownerPublicId = $ownerUserId !== null && $ownerUserId > 0 ? $this->users->findPublicIdById($ownerUserId) : null;
+        if ($ownerPublicId !== null) {
+            $topics[] = $this->topics->syncUserTopic($ownerPublicId);
         }
         foreach ($this->tableReads->pagesReadingForAllUsers($tableId) as $pageId) {
             $topics = array_merge($topics, $this->pageViewerTopics($pageId));

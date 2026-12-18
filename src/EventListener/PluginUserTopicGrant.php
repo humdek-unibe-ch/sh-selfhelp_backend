@@ -22,10 +22,10 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
  * subscriber token of the signed-in user, and only theirs.
  *
  * A plugin publishes to one user with `PluginRealtimePublisherInterface::publish()` and
- * `audience: 'user'`; the topic is `…/plugin/<pluginId>/<topicKey>/userId/<id>`. This listener
+ * `audience: 'user'`; the topic is `…/plugin/<pluginId>/<topicKey>/userId/<public id>`. This listener
  * runs when {@see \App\Controller\Api\V1\Auth\AuthEventsController} mints a token and grants,
  * for every topic key an enabled plugin declares in its manifest (`realtimeTopics`), the
- * topic with the id of the user the token is for. Another user's id never gets in, and a guest
+ * topic with the public id of the user the token is for. Another user's id never gets in, and a guest
  * has no token entry because the controller dispatches the event for signed-in users only.
  * A topic that declares a `requiredPermission` is granted only to a user who holds it.
  *
@@ -68,7 +68,7 @@ final class PluginUserTopicGrant
                 $event->allowTopic($this->publisher->resolveTopicIri(
                     $plugin->getPluginId(),
                     $key,
-                    [PluginRealtimePublisher::USER_PARAM => $userId],
+                    [PluginRealtimePublisher::USER_PARAM => $event->user->getPublicId()],
                 ));
             }
         }

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Realtime;
 
+use App\Repository\UserRepository;
 use App\Service\Sync\RealtimeEventNames;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mercure\HubInterface;
@@ -32,11 +33,11 @@ use Symfony\Component\Mercure\Update;
  *   → `https://tpfwb.app/plugin/tpfwb-pl-survey_js/survey-response/survey/123`
  *
  * Audience `user` (contract C18): the update goes to one user. The caller passes
- * `topicParams: ['userId' => <positive id>]` and nothing else; the topic is
- * `…/<topicKey>/userId/<id>`, always private, and
- * {@see \App\EventListener\PluginUserTopicGrant} puts exactly that topic into the
- * subscriber token of the user with that id. A call without a positive `userId`
- * is a programming error and throws {@see \InvalidArgumentException}. The
+ * `topicParams: ['userId' => <positive integer id>]` and nothing else; the host
+ * puts the person's public id into the topic (`…/<topicKey>/userId/<public id>`),
+ * always private, and {@see \App\EventListener\PluginUserTopicGrant} puts exactly
+ * that topic into the subscriber token of the same user. A call without a positive
+ * `userId` is a programming error and throws {@see \InvalidArgumentException}. The
  * parameter name `userId` is reserved for this audience, so no other audience
  * can publish on a topic that a user is granted by their id.
  *
@@ -56,6 +57,7 @@ final class PluginRealtimePublisher implements PluginRealtimePublisherInterface
         private readonly HubInterface $hub,
         private readonly string $topicPrefix,
         private readonly LoggerInterface $logger,
+        private readonly UserRepository $users,
     ) {
     }
 
@@ -65,7 +67,16 @@ final class PluginRealtimePublisher implements PluginRealtimePublisherInterface
         $private = !array_key_exists('private', $options) || (bool) $options['private'];
 
         if (($options['audience'] ?? null) === self::AUDIENCE_USER) {
-            $topicParams = [self::USER_PARAM => $this->userIdOf($topicParams)];
+            $userPublicId = $this->users->findPublicIdById($this->userIdOf($topicParams));
+            if ($userPublicId === null) {
+                $this->logger->warning('Plugin realtime update for an unknown user dropped', [
+                    'plugin_id' => $pluginId,
+                    'topic_key' => $topicKey,
+                ]);
+
+                return;
+            }
+            $topicParams = [self::USER_PARAM => $userPublicId];
             // A public update would reach anybody who subscribes to the topic.
             $private = true;
         } elseif (array_key_exists(self::USER_PARAM, $topicParams)) {

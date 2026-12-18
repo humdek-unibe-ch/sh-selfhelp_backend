@@ -52,7 +52,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
         );
 
         $requester = $this->createStub(User::class);
-        $requester->method('getId')->willReturn(7);
+        $requester->method('getPublicId')->willReturn('3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b07');
 
         $op = (new SystemUpdateOperation('inst-1', 'op-42', '0.2.0', SystemUpdateOperation::KIND_CORE, new \DateTimeImmutable('now')))
             ->setRequestedBy($requester)
@@ -65,7 +65,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
 
         self::assertCount(1, $captured);
         $update = $captured[0];
-        self::assertSame(['https://tpfwb.app/users/7/system-update'], $update->getTopics());
+        self::assertSame(['https://tpfwb.app/users/3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b07/system-update'], $update->getTopics());
         self::assertSame('system-update', $update->getType());
         self::assertTrue($update->isPrivate());
 

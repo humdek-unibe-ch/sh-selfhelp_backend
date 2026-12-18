@@ -132,13 +132,14 @@ class AuthEventsController extends AbstractController
 
         if ($user) {
             $userId = (int) $user->getId();
-            $impersonationTopic = $this->topics->userImpersonationTopic($userId);
-            $systemUpdateTopic = $this->topics->userSystemUpdateTopic($userId);
+            $publicId = $user->getPublicId();
+            $impersonationTopic = $this->topics->userImpersonationTopic($publicId);
+            $systemUpdateTopic = $this->topics->userSystemUpdateTopic($publicId);
 
             // The sync topics the caller may read, and nothing else: their own, one per group, one per
             // role, and the public one. The token below lists exactly these (plus the private topics).
             $memberships = $this->aclStamp->memberships($userId);
-            $syncTopics = [$this->topics->syncUserTopic($userId)];
+            $syncTopics = [$this->topics->syncUserTopic($publicId)];
             foreach (array_keys($memberships['groups']) as $groupId) {
                 $syncTopics[] = $this->topics->syncGroupTopic($groupId);
             }

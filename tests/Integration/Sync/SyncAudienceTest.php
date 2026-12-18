@@ -220,7 +220,7 @@ final class SyncAudienceTest extends QaKernelTestCase
         $pending = $this->notifier->pending();
         $expected = array_merge(
             [
-                $this->topics->syncUserTopic((int) $owner->getId()),
+                $this->topics->syncUserTopic($owner->getPublicId()),
                 $this->topics->syncRoleTopic((int) $editor->getId()),
                 $this->topics->syncGroupTopic((int) $sharedGroup->getId()),
                 $this->topics->syncGroupTopic((int) $closedGroup->getId()),
@@ -235,7 +235,7 @@ final class SyncAudienceTest extends QaKernelTestCase
 
         // The things that must NOT be told.
         $silent = [
-            $this->topics->syncUserTopic((int) $stranger->getId()) => 'another user: it is not their record',
+            $this->topics->syncUserTopic($stranger->getPublicId()) => 'another user: it is not their record',
             $this->topics->syncGroupTopic((int) $ownGroup->getId()) => 'a page that shows only the visitor\'s own records',
             $this->topics->syncGroupTopic((int) $unrelatedGroup->getId()) => 'a page that reads another table',
             $this->topics->syncRoleTopic((int) $outsider->getId()) => 'a role with no grant on the table',

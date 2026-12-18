@@ -81,7 +81,7 @@ final class SyncCallSitesTest extends QaWebTestCase
 
         $sent = $this->sent();
         self::assertSame(['acl'], $sent[$this->topics()->syncRoleTopic((int) $role->getId())] ?? null, 'The role is told once.');
-        self::assertArrayNotHasKey($this->topics()->syncUserTopic((int) $holder->getId()), $sent, 'The holder is not told by name.');
+        self::assertArrayNotHasKey($this->topics()->syncUserTopic($holder->getPublicId()), $sent, 'The holder is not told by name.');
         self::assertSame($holderVersion, $this->userVersion($holder), 'No write per holder (F250).');
         self::assertNotNull($this->roleVersion((int) $role->getId()), 'The role carries its own version.');
     }
@@ -110,7 +110,7 @@ final class SyncCallSitesTest extends QaWebTestCase
             ['acl', 'navigation', 'page:' . $page->getId()],
             $sent[$this->topics()->syncGroupTopic((int) $group->getId())] ?? null,
         );
-        self::assertArrayNotHasKey($this->topics()->syncUserTopic((int) $member->getId()), $sent);
+        self::assertArrayNotHasKey($this->topics()->syncUserTopic($member->getPublicId()), $sent);
         self::assertSame($memberVersion, $this->userVersion($member), 'A group change does not rewrite its members (C3).');
         self::assertNotNull($this->groupVersion((int) $group->getId()), 'The group carries its own version.');
     }
@@ -133,7 +133,7 @@ final class SyncCallSitesTest extends QaWebTestCase
 
         $sent = $this->sent();
         self::assertSame(['acl'], $sent[$this->topics()->syncRoleTopic((int) $role->getId())] ?? null);
-        self::assertArrayNotHasKey($this->topics()->syncUserTopic((int) $holder->getId()), $sent);
+        self::assertArrayNotHasKey($this->topics()->syncUserTopic($holder->getPublicId()), $sent);
         self::assertSame($holderVersion, $this->userVersion($holder), 'No write per holder.');
     }
 
@@ -151,9 +151,9 @@ final class SyncCallSitesTest extends QaWebTestCase
         ));
 
         $sent = $this->sent();
-        self::assertSame(['acl'], $sent[$this->topics()->syncUserTopic((int) $user->getId())] ?? null);
+        self::assertSame(['acl'], $sent[$this->topics()->syncUserTopic($user->getPublicId())] ?? null);
         self::assertSame(
-            [$this->topics()->syncUserTopic((int) $user->getId())],
+            [$this->topics()->syncUserTopic($user->getPublicId())],
             array_keys($sent),
             'Nobody else is told about one user.',
         );
@@ -206,7 +206,7 @@ final class SyncCallSitesTest extends QaWebTestCase
         [$table] = $dataTables->createTableWithRow('qa_callsite_record', (int) $owner->getId());
 
         $pending = $notifier->pending();
-        self::assertSame(['table:' . $table->getId()], $pending[$this->topics()->syncUserTopic((int) $owner->getId())] ?? null);
+        self::assertSame(['table:' . $table->getId()], $pending[$this->topics()->syncUserTopic($owner->getPublicId())] ?? null);
         $notifier->reset();
     }
 

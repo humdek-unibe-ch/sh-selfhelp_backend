@@ -50,9 +50,9 @@ final class MercureTopicResolver
      * "someone is impersonating you" is exactly the kind of transparency
      * we want to surface.
      */
-    public function userImpersonationTopic(int $userId): string
+    public function userImpersonationTopic(string $userPublicId): string
     {
-        return rtrim($this->topicPrefix, '/') . '/users/' . $userId . '/impersonation';
+        return rtrim($this->topicPrefix, '/') . '/users/' . $userPublicId . '/impersonation';
     }
 
     /**
@@ -69,9 +69,9 @@ final class MercureTopicResolver
      * {@see \App\Controller\Api\V1\Auth\AuthEventsController::events()} only
      * ever exposes that user's own operations.
      */
-    public function userSystemUpdateTopic(int $userId): string
+    public function userSystemUpdateTopic(string $userPublicId): string
     {
-        return rtrim($this->topicPrefix, '/') . '/users/' . $userId . '/system-update';
+        return rtrim($this->topicPrefix, '/') . '/users/' . $userPublicId . '/system-update';
     }
 
     /**
@@ -106,9 +106,9 @@ final class MercureTopicResolver
     }
 
     /** Live-sync topic of one user: their own ACL, their own records. */
-    public function syncUserTopic(int $userId): string
+    public function syncUserTopic(string $userPublicId): string
     {
-        return rtrim($this->topicPrefix, '/') . '/sync/users/' . $userId;
+        return rtrim($this->topicPrefix, '/') . '/sync/users/' . $userPublicId;
     }
 
     /** Live-sync topic of one group: what its members may see changed. */

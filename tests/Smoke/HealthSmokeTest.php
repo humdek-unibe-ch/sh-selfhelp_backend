@@ -128,7 +128,7 @@ final class HealthSmokeTest extends QaWebTestCase
         $em->flush();
         $notifier->flush();
         $mercure->assertTopicPublished(
-            '/sync/users/' . $qaUser->getId(),
+            '/sync/users/' . $qaUser->getPublicId(),
             'Bumping a QA user ACL version must send a `changed` notice to the user\'s sync topic.'
         );
         $updates = $mercure->getUpdates();
