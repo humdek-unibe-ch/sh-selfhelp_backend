@@ -127,7 +127,7 @@ final class Version20260710093048 extends AbstractMigration
             'filter',
             null,
             'Filter',
-            'SQL filter fragment (AND ...). Route and scope tokens may be interpolated; rejected or unresolved filters return no rows.',
+            'Structured filter fragment (AND ...). Route and scope tokens may be interpolated; rejected or unresolved filters return no rows.',
         );
         $this->updateLink(
             'entry-list',
@@ -367,7 +367,7 @@ final class Version20260710093048 extends AbstractMigration
             'filter',
             null,
             '',
-            'Filter the data source; Use SQL syntax',
+            'Filter the data source with the filter builder (structured rules, no SQL)',
         );
         $this->linkField(
             'entry-record',
@@ -443,7 +443,7 @@ final class Version20260710093048 extends AbstractMigration
             'filter',
             null,
             '',
-            'Filter the data source; Use SQL syntax',
+            'Filter the data source with the filter builder (structured rules, no SQL)',
         );
         $this->updateLink(
             'entry-list',

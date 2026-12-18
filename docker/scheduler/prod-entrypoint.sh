@@ -16,8 +16,8 @@ concurrency="${SCHEDULED_JOBS_CONCURRENCY:-4}"
 echo "tpfwb-scheduler: due-job loop every ${tick_seconds}s (limit=${limit}, concurrency=${concurrency}, env=${APP_ENV:-prod}); a job that is due at once wakes the loop"
 
 # `app:scheduled-jobs:wait` replaces a plain sleep: it returns after the tick, or as soon as a
-# job is created that is due now (it prints `woken`). A woken tick skips the interval gate, so
-# an immediate job starts within about two seconds; due-time jobs are unchanged.
+# job is created that is due now (it prints `woken`). A woken tick runs at once; the per-run
+# limit is --limit from SCHEDULED_JOBS_LIMIT.
 woken=""
 
 while true; do

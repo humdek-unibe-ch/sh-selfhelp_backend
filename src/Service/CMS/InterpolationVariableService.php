@@ -20,7 +20,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * The whole CMS shares ONE picker contract: a `token => human label` map where
  * the token is the immutable interpolation key inserted as `{{token}}` and the
  * label is what the admin sees. Every editor surface (section content, condition
- * builder, data-config SQL filter, custom CSS, page/config fields, action
+ * builder, data-config structured filter, custom CSS, page/config fields, action
  * subject/body, global values) resolves its variables through this one service
  * so the catalog stays consistent and only ever offers variables that actually
  * interpolate at runtime.

@@ -40,7 +40,7 @@ class DataColumnAdminService
      * the read stored procedure), as immutable `field_key => default human label`.
      *
      * They are surfaced by {@see self::getColumns()} flagged `standard:true` with
-     * `id:null` so the data-config builder / SQL filter can reference them
+     * `id:null` so the data-config builder / structured filter can reference them
      * (e.g. `{{scope.record_id}}`) while the Data browser keeps them read-only
      * (no rename, no delete). All of them are reserved keys, so a user field can
      * never collide with them ({@see DataColumnService::RESERVED_KEYS}).
