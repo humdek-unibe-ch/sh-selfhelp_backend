@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (group `track_activity`; timeline kind `activity`; clean-data count `activity_events`; D321); 2026-12-17 (clean-data count `devices`; timeline kind `job_opened` at `opened_at`, F421); 2026-12-16 (`GET /admin/users/{userId}/history`, journal kind `user`, D319; list items carry `public_id`, `created_at`, `activated_at` and `last_login` as ISO 8601 UTC or null; sort keys `created_at`, `activated_at`, `last_login`; D314).
+Last verified: 2026-12-18 (own id is the public id, D329); 2026-12-17 (group `track_activity`; timeline kind `activity`; clean-data count `activity_events`; D321); 2026-12-17 (clean-data count `devices`; timeline kind `job_opened` at `opened_at`, F421); 2026-12-16 (`GET /admin/users/{userId}/history`, journal kind `user`, D319; list items carry `public_id`, `created_at`, `activated_at` and `last_login` as ISO 8601 UTC or null; sort keys `created_at`, `activated_at`, `last_login`; D314).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -802,8 +802,8 @@ count the rows deleted.
 
 Issue a short-lived JWT that lets an admin act as another user for
 debugging or QA. The token follows RFC 8693 *OAuth 2.0 Token Exchange*:
-the target user is the effective principal (`id_users`) while the
-original admin is preserved as the *actor* in the `act` claim.
+the target user's public id is the effective principal (`sub`) while the
+original admin's public id is preserved as the *actor* in `act.sub`.
 
 **Endpoint:** `POST /cms-api/v1/admin/users/{userId}/impersonate`
 
@@ -837,8 +837,9 @@ already be impersonating).
 
 ```json
 {
-  "id_users": 42,
-  "act": { "sub": "1", "id_users": 1 },
+  "sub": "3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00",
+  "act": { "sub": "4a2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b01" },
+  "purpose": "impersonation",
   "impersonation": true,
   "exp": 1715170800
 }

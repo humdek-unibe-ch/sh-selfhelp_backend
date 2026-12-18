@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (user-data `activity`, `PUT /auth/user/activity-preference`; D321); 2026-12-17 (`POST /auth/devices`, logout `device_token`, `/auth/events` `topics`, D315, D318); 2026-12-16 (two-factor login answers an opaque `challenge`; reset links and `POST /auth/reset-password` carry only the token, D313); 2026-12-08 (the code paths that bump `acl_version`, named after the split of `AdminUserService`, `AdminGroupService` and `AdminRoleService`); 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
+Last verified: 2026-12-18 (own id is the public id, D329); 2026-12-17 (user-data `activity`, `PUT /auth/user/activity-preference`; D321); 2026-12-17 (`POST /auth/devices`, logout `device_token`, `/auth/events` `topics`, D315, D318); 2026-12-16 (two-factor login answers an opaque `challenge`; reset links and `POST /auth/reset-password` carry only the token, D313); 2026-12-08 (the code paths that bump `acl_version`, named after the split of `AdminUserService`, `AdminGroupService` and `AdminRoleService`); 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (auth-events: `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/Mercure/MercureTopicResolver.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, `config/schemas/api/v1/responses/auth/events.json`).
 
 ## Overview
@@ -104,7 +104,7 @@ Authenticate a user and receive JWT tokens.
     "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...",
     "refresh_token": "abc123def456...",
     "user": {
-      "id": 123,
+      "id": "3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00",
       "email": "user@example.com",
       "name": "John Doe",
       "language_id": 2,
@@ -170,7 +170,7 @@ Complete the login process when 2FA is enabled.
     "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...",
     "refresh_token": "abc123def456...",
     "user": {
-      "id": 123,
+      "id": "3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00",
       "email": "user@example.com",
       "name": "John Doe",
       "language_id": 2,
@@ -455,17 +455,17 @@ The payload is wrapped in the standard `ApiResponseFormatter` envelope
   "meta": { "version": "v1", "timestamp": "2026-04-25T02:14:00+00:00" },
   "data": {
     "hubUrl": "https://app.example.com/.well-known/mercure",
-    "impersonationTopic": "https://tpfwb.app/users/123/impersonation",
-    "systemUpdateTopic": "https://tpfwb.app/users/123/system-update",
+    "impersonationTopic": "https://tpfwb.app/users/3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00/impersonation",
+    "systemUpdateTopic": "https://tpfwb.app/users/3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00/system-update",
     "pluginTopics": ["https://tpfwb.app/admin/plugins"],
     "syncTopics": [
-      "https://tpfwb.app/sync/users/123",
+      "https://tpfwb.app/sync/users/3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00",
       "https://tpfwb.app/sync/groups/4",
       "https://tpfwb.app/sync/roles/2",
       "https://tpfwb.app/sync/public"
     ],
     "topics": [
-      { "topic": "https://tpfwb.app/sync/users/123", "events": ["changed"] }
+      { "topic": "https://tpfwb.app/sync/users/3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00", "events": ["changed"] }
     ],
     "token": "eyJhbGciOiJIUzI1NiJ9.eyJtZXJjdXJlIjp7InN1YnNjcmliZSI6Wy4uLl19fQ.…",
     "expiresIn": 3600

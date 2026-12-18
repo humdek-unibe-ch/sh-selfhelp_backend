@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (one stream; lifecycle is `plugin-state` with `change`; plugin updates use event `plugin` and the wrapped payload, D318); 2026-11-30 (host topics and the SDK hook checked against the code).
+Last verified: 2026-12-18 (own id is the public id, D329); 2026-12-17 (one stream; lifecycle is `plugin-state` with `change`; plugin updates use event `plugin` and the wrapped payload, D318); 2026-11-30 (host topics and the SDK hook checked against the code).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 The TPF Workbench plugin ecosystem is **realtime-first**: every state
@@ -98,7 +98,8 @@ unauthenticated subscribers).
 ### Updates for one user (`audience: 'user'`)
 
 For a message that belongs to one person (the progress of their export, the result of their job), publish with
-`audience: 'user'` and `topicParams: ['userId' => <positive user id>]`:
+`audience: 'user'` and `topicParams: ['userId' => <positive integer user id>]`. The plugin keeps passing the integer;
+the host puts the person's public id into the topic:
 
 ```php
 $this->realtime->publish(
@@ -109,14 +110,14 @@ $this->realtime->publish(
 );
 ```
 
-- The topic is `…/plugin/<pluginId>/<topicKey>/userId/<id>` and the update is **always private**.
+- The topic is `…/plugin/<pluginId>/<topicKey>/userId/<public id>` and the update is **always private**.
 - **Only that user's subscriber token carries the topic.** `GET /cms-api/v1/auth/events` lists the topics of the
   signed-in user in `pluginTopics` and in the `mercure.subscribe` claim of the token: for every topic key an *enabled*
-  plugin declares in `realtimeTopics`, the topic with that user's id, and no other user's. A guest gets none. A topic
+  plugin declares in `realtimeTopics`, the topic with that user's public id, and no other user's. A guest gets none. A topic
   that declares a `requiredPermission` goes only to users who hold it.
 - `publish()` throws `\InvalidArgumentException` for `audience: 'user'` without a positive `userId`, with another topic
   parameter, or when `userId` is used with any other audience: the name `userId` is reserved for this audience, so a
-  topic that the host grants is never published to for another purpose.
+  topic that the host grants is never published to for another purpose. An unknown user id is dropped with a warning.
 - `GET /auth/events` lists each granted plugin topic in `pluginTopics` and in `topics` with events `["plugin", "changed"]`.
 - The payload carries IDs and numbers, no content (see the topic naming rules below).
 

@@ -122,7 +122,8 @@ Routes:
 
 Screens:
 
-- none
+- Participant activity (`/admin/activity`)
+- Activity log (`/admin/activity/events`)
 
 ## `admin.activity.update`
 
@@ -861,7 +862,7 @@ Routes:
 
 Screens:
 
-- none
+- Push apps (`/admin/push`)
 
 ## `admin.push.update`
 

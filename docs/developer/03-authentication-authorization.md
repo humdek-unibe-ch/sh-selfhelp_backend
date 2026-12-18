@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (logout optional `device_token` removes that device, D315); 2026-12-16 (two-factor verify keys the limiter on the challenge's user; the public body carries `challenge`, D313); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: logout passes the plain refresh token; refresh looks up `hash('sha256', …)`; ACL from `AclRepository::getUserAcl()`); 2026-12-12 (refresh tokens stored as SHA-256; expired rows removed on issue, task `2026-12-11-database-fixes` P3); 2026-12-08.
+Last verified: 2026-12-18 (own id is the public id, D329); 2026-12-17 (logout optional `device_token` removes that device, D315); 2026-12-16 (two-factor verify keys the limiter on the challenge's user; the public body carries `challenge`, D313); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: logout passes the plain refresh token; refresh looks up `hash('sha256', …)`; ACL from `AclRepository::getUserAcl()`); 2026-12-12 (refresh tokens stored as SHA-256; expired rows removed on issue, task `2026-12-11-database-fixes` P3); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
@@ -60,13 +60,13 @@ graph TD
   "payload": {
     "iat": 1642680000,
     "exp": 1642683600,
-    "id_users": 1
+    "sub": "3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00"
   },
   "signature": "..."
 }
 ```
 
-**Security Note**: JWT tokens contain only the minimal required user identifier (`id_users`) for security best practices. User roles, permissions, and other context are fetched from the database on each request rather than being embedded in the token.
+**Security Note**: JWT tokens contain only the person's public id (`sub`, UUID v4) for security best practices. User roles, permissions, and other context are fetched from the database on each request rather than being embedded in the token.
 
 ### User Data Endpoint
 
@@ -267,7 +267,7 @@ class JWTService
     {
         // Create payload with minimal claims - no roles/permissions for security
         $payload = [
-            'id_users' => $user->getId()
+            'sub' => $user->getPublicId(),
         ];
 
         // Note: Token TTL is configured in lexik_jwt_authentication.yaml
@@ -582,15 +582,13 @@ implementation is **stateless** (no session table) and **state-of-the-art**
 in three respects:
 
 1. **RFC 8693 Token Exchange shape.** The impersonation JWT carries
-   `sub` (and the project alias `id_users`) set to the *target*
-   (effective principal), with the original admin id preserved in the
-   `act` claim:
+   `sub` set to the *target*'s public id (effective principal), with the
+   original administrator's public id preserved in the `act` claim:
 
    ```json
    {
-     "sub": "42",
-     "id_users": 42,
-     "act": { "sub": "1" },
+     "sub": "3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00",
+     "act": { "sub": "4a2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b01" },
      "purpose": "impersonation",
      "impersonation": true,
      "exp": 1715170800
@@ -598,20 +596,20 @@ in three respects:
    ```
 
    `act.sub` is the OAuth 2.0 Token Exchange standard for "actor"
-   claims, and the only claim that names the administrator: the
-   `impersonated_by` claim and `act.id_users` of earlier releases are
-   neither written nor read, so a token that carries only those is no
-   impersonation of anybody. `purpose: "impersonation"` is the
-   RFC-recommended way of declaring the token type for any introspection
-   gateway. The boolean `impersonation` is redundant on purpose — it's a
-   fast-path flag the `ApiSecurityListener` reads on every request without
-   parsing `act`.
+   claims, and the only claim that names the administrator: retired
+   actor claims of earlier releases are neither written nor read, so a
+   token that carries only those is no impersonation of anybody.
+   `purpose: "impersonation"` is the RFC-recommended way of declaring
+   the token type for any introspection gateway. The boolean
+   `impersonation` is redundant on purpose — it's a fast-path flag the
+   `ApiSecurityListener` reads on every request without parsing `act`.
 
-   `UserContextService` exposes typed accessors so domain code does not
-   touch the raw payload:
+   The authenticator resolves both public ids to integer ids once and
+   stores the administrator's integer on the request. `UserContextService`
+   exposes typed accessors so domain code does not touch the raw payload:
 
    - `isImpersonating(): bool`
-   - `getImpersonatedByUserId(): ?int` (the admin behind `act.sub`)
+   - `getImpersonatedByUserId(): ?int` (the admin integer resolved from `act.sub`)
    - `getActualUserId(): ?int` (use for audit trails — "who really did this?")
    - `getEffectiveUserId(): ?int` (use for authorisation checks)
 
@@ -635,16 +633,17 @@ in three respects:
      data, start another impersonation chain). These return 403 with a
      clear message.
    - Every other mutation is **allowed** but writes a row to
-     `transactions` recording the admin id (`act.sub`), the target id
-     (`id_users`), the HTTP method, the path, and the route name.
-     Reads do not generate noise — only mutations.
+     `transactions` recording the admin's and target's integer ids
+     (from the request context), the HTTP method, the path, and the
+     route name. Reads do not generate noise — only mutations.
    - The single route `admin_users_stop_impersonate_v1` is always
      allowed even under impersonation, so the admin can always exit.
 
-The `JWTTokenAuthenticator` writes the decoded payload to
-`$request->attributes` (`_jwt_payload`, `_jwt_token`), so the listener
-and the stop-impersonate controller never re-parse the JWT — that would
-both waste CPU and bypass the blacklist check.
+The `JWTTokenAuthenticator` writes the decoded payload and the resolved
+administrator integer to `$request->attributes` (`_jwt_payload`,
+`_jwt_token`, `_impersonator_user_id`), so the listener and the
+stop-impersonate controller never re-parse the JWT — that would both
+waste CPU and bypass the blacklist check.
 
 ### Stop-impersonate flow
 
@@ -721,8 +720,8 @@ the same Mercure SSE infrastructure the live-sync notices use
 
 - Every authenticated browser session opens exactly one SSE stream via
   the frontend BFF route `/api/auth/events`.
-- `MercureTopicResolver::userImpersonationTopic($id)` defines the
-  topic IRI `https://tpfwb.app/users/{id}/impersonation`.
+- `MercureTopicResolver::userImpersonationTopic($publicId)` defines the
+  topic IRI `https://tpfwb.app/users/{public id}/impersonation`.
 - `AuthEventsController::events()` mints a single subscriber JWT scoped
   to the caller's impersonation topic together with their other topics
   (system update, live-sync, plugin topics). The BFF multiplexes the
@@ -741,14 +740,12 @@ the same Mercure SSE infrastructure the live-sync notices use
   {
     "active": true,
     "targetEmail": "user@example.com",
-    "targetUserId": 42,
-    "adminUserId": 1,
     "expiresAt": 1715170800,
     "expiresIn": 900
   }
   ```
 
-  (`active: false` events omit `targetEmail`, `expiresAt`, `expiresIn`.)
+  (`active: false` events carry only `{"active": false}`.)
 - Failures publishing to Mercure are logged but never roll back the JWT
   state change. The frontend has a `setTimeout(expires_in)` safety-net,
   so the banner disappears at the JWT TTL even if a single Mercure event

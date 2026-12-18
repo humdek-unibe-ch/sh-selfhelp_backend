@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (`activity` on user data; `PUT /auth/user/activity-preference`; D321); 2026-12-10 (the client sample reads the text of an error from `message`, F515); 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
+Last verified: 2026-12-18 (own id is the public id, D329); 2026-12-17 (`activity` on user data; `PUT /auth/user/activity-preference`; D321); 2026-12-10 (the client sample reads the text of an error from `message`, F515); 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -190,7 +190,7 @@ Retrieve comprehensive information about the current user including roles, permi
 ```json
 {
   "data": {
-    "id": 123,
+    "id": "3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00",
     "email": "user@example.com",
     "name": "Jane Doe",
     "user_name": "jane",

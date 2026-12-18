@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `findLowestLiveLanguageId` / `findLiveLanguages`; ACL from `AclRepository::getUserAcl()`); 2026-12-11 (`texts.id_text_owner_kinds` replaces `owner_kind`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
+Last verified: 2026-12-18 (own id is the public id, D329); 2026-12-14 (PHP 8.5 / Node 26 pins, task 2026-12-14-runtime-and-brand P2); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `findLowestLiveLanguageId` / `findLiveLanguages`; ACL from `AclRepository::getUserAcl()`); 2026-12-11 (`texts.id_text_owner_kinds` replaces `owner_kind`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
@@ -523,7 +523,7 @@ Three moving parts:
    queues one `changed` notice with the tag `acl` per buffered user once the
    SQL has actually committed (so a rolled-back transaction never leaks a
    stale notification). The notice goes to the private per-user sync topic
-   `https://tpfwb.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
+   `https://tpfwb.app/sync/users/{public id}` with the body `{"v":1,"tags":["acl"]}`
    and is sent once when the request or job is done. The topic format is
    centralised in `App\Service\Mercure\MercureTopicResolver` so emitter and
    subscribers stay in lock-step.

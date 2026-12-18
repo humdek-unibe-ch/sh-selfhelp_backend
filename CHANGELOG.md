@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The login token, the login and user-data answers and the personal live topics name the signed-in person by public id (UUID v4); the token claim id_users and the ids in impersonation-status are gone (D329)
 - CMS apps and templates use `data-view` (list + one-record) and `entry-form-list` only; removed styles `entry-list`, `entry-record`, `entry-table`, `entry-record-delete`, `entry-record-form`, `data-container` (`Version20261216090000`)
 - A list column without a header text is named after its input; a saved record no longer rebuilds the cached page of a list; the Events template shows the location on its detail page
 - One-record mode, CSV export, language preview and `text_length` on `data-view` / `entry-form-list`; loop table shape with text columns (`Version20261216080000`)
