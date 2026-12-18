@@ -3,7 +3,7 @@
 Audience: Backend developers.
 Status: active.
 Applies to: TPF Workbench backend, `App\Service\CMS\DataQuery\*` (migrations `Version20261113104850`, `Version20261113120844` and `Version20261113135247`).
-Last verified: 2026-12-16 (`data_config` and the admin grid read through structured `DataQuery`s; the SQL-text translator is gone, D304, D322); 2026-12-09 (the chain has no language-independent cell: the requested language, the cell without a language, the effective default (`ENGINE_VERSION` 5)); 2026-12-08 (`data_config` retrieval is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the engine is `DataQueryEngine` (entry points, cache) with `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator` and `DataQueryAggregator`, and `DataService` reads through `DataReadService` and `FormRecordReader`, after the split of both; entry rows in `LoopRowResolver` and the bundle dataset export in `PageBundleDataTables` after the `PageService` / `PageExportImportService` split); 2026-11-26.
+Last verified: 2026-12-18 (preview rows, D332); 2026-12-16 (`data_config` and the admin grid read through structured `DataQuery`s; the SQL-text translator is gone, D304, D322); 2026-12-09 (the chain has no language-independent cell: the requested language, the cell without a language, the effective default (`ENGINE_VERSION` 5)); 2026-12-08 (`data_config` retrieval is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the engine is `DataQueryEngine` (entry points, cache) with `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator` and `DataQueryAggregator`, and `DataService` reads through `DataReadService` and `FormRecordReader`, after the split of both; entry rows in `LoopRowResolver` and the bundle dataset export in `PageBundleDataTables` after the `PageService` / `PageExportImportService` split); 2026-11-26.
 Source of truth: `DataQuery`, `DataQueryEngine`, `AggregateSpec`, `DataFilter`, `DataFilterGroup`, `DataFilterJson`, `DataQueryLimits`, `DataConfigValidator`, `DataConfigQueryBuilder`, `DataTableRepository`, `DataService`, `DataReadService`, `FormRecordReader`, `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator`, `DataQueryAggregator`, and `tests/Integration/Repository/FormListQueryTest.php`, `tests/Integration/CMS/DataQueryAggregateTest.php`.
 
 One structured reader of the generic data store (`data_tables`, `data_cols`,
@@ -38,8 +38,8 @@ Entry points: `run()` (rows, optional total), `count()`, `first()`, `batches()`
 (stable batches of at most 1,000 for exports), `facet()` (distinct values with
 counts inside the visitor's dataset), `aggregate()` (counts, sums, averages and
 extremes per group, for plugins; see [Aggregation for plugins](#aggregation-for-plugins-aggregate)),
-`columnsOf()`, `compile()` (planning without executing; used by validation and the
-admin preview).
+`columnsOf()`, `compile()` (planning without executing; used by validation). The
+admin preview reads at most 25 rows through `run()`.
 
 `DataQueryEngine` keeps the entry points, the cache and the execution of a plan. Four classes beside it do one job
 each and are not entry points: `DataQueryPlanner` builds the plan of a read (language chain, owner scope, deleted
@@ -142,7 +142,7 @@ are no longer called by any code path.
 | Admin data grid | `AdminDataController::getData` (through `DataBrowserReader::read`) | `DataReadService::run` | one page (`page`, `page_size` 1 to 100, `sort`, `direction`, optional `filter`); `withTotal: true` | `AdminDataGridPagingTest`, `AdminDataControllerTest` |
 | Admin data export (one table, selected tables) | `DataTableExportService` | `DataReadService::getDataInBatches*` | batches of 500, written as they arrive (CSV spools rows through a temporary buffer to write its header once), identical output | `DataTableExportTest` |
 | Page-bundle dataset export | `PageBundleDataTables` (called by `PageBundleExporter`) | `DataReadService::getDataInBatches` | batched; identical output | `PageBundleEntryTablePortabilityTest`, `PageBundleEntryRecordLoadRecordFromTest` |
-| Admin filter preview | `DataQueryPreviewService` | `DataConfigValidator` and `DataConfigQueryBuilder` (no read) | reports what the engine would run | `DataQueryPreviewServiceTest`, `DataQueryPreviewSchemaContractTest` |
+| Admin filter preview | `DataQueryPreviewService` | `DataConfigValidator`, `DataConfigQueryBuilder` and `DataQueryEngine::run` | reads at most 25 rows the page would read; a missing value reads nothing | `DataQueryPreviewServiceTest`, `DataQueryPreviewSchemaContractTest`, `DataQueryPreviewRowsTest` |
 | Single-file delivery, file clean-up | `FormFileUploadService` | one cell by record id and column key; reachability scans after an explicit erasure | not list reads; primary-key lookups and maintenance scans | `FormFileFieldSubmitTest`, `DataRevisionErasureTest` |
 
 Entry lists and exports still return complete results on purpose. A

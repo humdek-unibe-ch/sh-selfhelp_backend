@@ -17,7 +17,8 @@
     "errors",
     "warnings",
     "stored_procedure",
-    "sql_shape"
+    "sql_shape",
+    "rows"
   ],
   "properties": {
     "data_table": {
@@ -75,6 +76,14 @@
         "parameters": { "type": "object" }
       }
     },
-    "sql_shape": { "type": "string" }
+    "sql_shape": { "type": "string" },
+    "rows": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "additionalProperties": { "type": ["string", "null"] }
+      },
+      "description": "The records the page would read first, at most 25; null when the preview could not read them (see errors and warnings)."
+    }
   }
 }

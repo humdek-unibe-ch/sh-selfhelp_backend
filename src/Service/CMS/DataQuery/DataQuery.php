@@ -165,4 +165,29 @@ final readonly class DataQuery
             analysis: $this->analysis,
         );
     }
+
+    /**
+     * The same query with another owner scope.
+     */
+    public function withOwner(string $ownerScope, ?int $userId): self
+    {
+        return new self(
+            tableId: $this->tableId,
+            ownerScope: $ownerScope,
+            userId: $userId,
+            filter: $this->filter,
+            search: $this->search,
+            sorts: $this->sorts,
+            limit: $this->limit,
+            offset: $this->offset,
+            columns: $this->columns,
+            excludeDeleted: $this->excludeDeleted,
+            languageId: $this->languageId,
+            allLanguages: $this->allLanguages,
+            timezone: $this->timezone,
+            withTotal: $this->withTotal,
+            optionalColumns: $this->optionalColumns,
+            analysis: $this->analysis,
+        );
+    }
 }

@@ -18,9 +18,11 @@ use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataQuery\DataConfigQueryBuilder;
 use App\Service\CMS\DataQuery\DataConfigValidator;
 use App\Service\CMS\DataQuery\DataQuery;
+use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\InterpolationService;
 use App\Service\Core\UserClock;
 use App\Service\Security\DataAccessSecurityService;
@@ -28,8 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Read-only admin preview of how a structured data_config entry will be read.
- * Nothing is executed: the same validator and query builder the real read uses
- * describe the engine call.
+ * The same validator and query builder the real read uses describe the engine
+ * call; the preview then reads at most 25 of those rows (D332).
  *
  * The response key `stored_procedure` keeps its old name so existing clients
  * still render it; it describes the engine call.
@@ -38,6 +40,8 @@ final class DataQueryPreviewService
 {
     /** Display name of the query engine path used in preview responses. */
     private const ENGINE_NAME = 'DataQueryEngine::run';
+
+    private const PREVIEW_ROWS = 25;
 
     public function __construct(
         private readonly AdminSectionService $adminSectionService,
@@ -51,6 +55,8 @@ final class DataQueryPreviewService
         private readonly InterpolationService $interpolationService,
         private readonly UserClock $userClock,
         private readonly CmsPreferenceService $cmsPreferences,
+        private readonly TranslationResolver $translations,
+        private readonly DataQueryEngine $engine,
     ) {
     }
 
@@ -72,8 +78,9 @@ final class DataQueryPreviewService
         $sort = $input['sort'] ?? null;
         $limit = $input['limit'] ?? null;
         $currentUser = array_key_exists('current_user', $input) ? (bool) $input['current_user'] : true;
-        $languageId = DataQuery::NO_LANGUAGE;
+        $languageId = $this->translations->effectiveDefaultLanguageId();
         $timezoneCode = $this->cmsPreferences->getDefaultTimezoneCode();
+        $retrieve = is_string($input['retrieve'] ?? null) ? (string) $input['retrieve'] : 'all';
 
         if ($sectionId > 0 && $this->sectionAccessibleRouteService->hasAccessiblePagesForSection($sectionId, $userId)) {
             $sectionPayload = $this->adminSectionService->getSection(null, $sectionId);
@@ -95,7 +102,7 @@ final class DataQueryPreviewService
         $entry = [
             'scope' => 'preview',
             'table' => $dataTableId > 0 ? $dataTableId : 1,
-            'retrieve' => 'all',
+            'retrieve' => $retrieve,
             'current_user' => $currentUser,
             'filter' => $filter,
             'time_range' => $timeRange,
@@ -151,16 +158,8 @@ final class DataQueryPreviewService
             }
         }
 
-        if ($dataTable instanceof DataTable && $preparedFilter !== '' && $interpolatedFilter !== null) {
-            $built = $entry;
-            $built['filter'] = $interpolatedFilter;
-            $built['table'] = (int) $dataTable->getId();
-            try {
-                $this->queryBuilder->build($built, (int) $dataTable->getId(), $userId, $languageId, $this->userClock->now($userId));
-            } catch (DataQueryException $e) {
-                $errors[] = 'The filter cannot be read and returns no rows: ' . $e->displayText();
-                $preparedFilter = '';
-            }
+        foreach ($this->findPageTokens($rawFilter) as $token) {      // every {{x}} that does not start with "route."
+            $warnings[] = sprintf('{{%s}} is known only on the page, so no records are shown here.', $token);
         }
 
         $tableName = $dataTable instanceof DataTable ? (string) $dataTable->getName() : '';
@@ -175,6 +174,27 @@ final class DataQueryPreviewService
                         'standard' => (bool) ($column['standard'] ?? false),
                     ];
                 }
+            }
+        }
+
+        $rows = null;
+        if ($dataTable instanceof DataTable && $errors === []) {
+            $built = $entry;                                          // also when the filter is null
+            $built['filter'] = $interpolatedFilter;
+            $built['table'] = (int) $dataTable->getId();
+            try {
+                $query = $this->queryBuilder->build($built, (int) $dataTable->getId(), $userId, $languageId, $this->userClock->now($userId));
+                if ($warnings === []) {
+                    $query = $query->withPage(min(self::PREVIEW_ROWS, $query->limit ?? self::PREVIEW_ROWS), 0);
+                    if (!$currentUser && !$this->dataTableService->canAccessDataTable($userId, (int) $dataTable->getId(), DataAccessSecurityService::PERMISSION_DELETE)) {
+                        $query = $query->withOwner(DataQuery::OWNER_GROUPS, $userId);
+                        $warnings[] = 'Only records of people in your groups are shown here. The page shows every matching record.';
+                    }
+                    $rows = $this->rowsOf($query, $columns);
+                }
+            } catch (DataQueryException $e) {
+                $errors[] = 'The filter cannot be read and returns no rows: ' . $e->displayText();
+                $preparedFilter = '';
             }
         }
 
@@ -206,6 +226,7 @@ final class DataQueryPreviewService
             'timezone_code' => $timezoneCode,
             'errors' => $errors,
             'warnings' => $warnings,
+            'rows' => $rows,
             'stored_procedure' => [
                 'name' => self::ENGINE_NAME,
                 'call' => sprintf(
@@ -347,6 +368,82 @@ final class DataQueryPreviewService
         }
 
         return array_keys($tokens);
+    }
+
+    /**
+     * Names of `{{x}}` tokens that do not start with `route.`.
+     *
+     * @return list<string>
+     */
+    private function findPageTokens(string $filter): array
+    {
+        if ($filter === '' || !preg_match_all('/\{\{\s*([^{}#\/\s][^{}]*?)\s*\}\}/', $filter, $matches)) {
+            return [];
+        }
+
+        $tokens = [];
+        foreach ($matches[1] as $name) {
+            if (str_starts_with($name, 'route.')) {
+                continue;
+            }
+            $tokens[$name] = true;
+        }
+
+        return array_keys($tokens);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $columns
+     *
+     * @return list<array<string, string|null>>
+     */
+    private function rowsOf(DataQuery $query, array $columns): array
+    {
+        $keep = ['record_id', 'entry_date'];
+        foreach ($columns as $column) {
+            if (($column['standard'] ?? false) === true) {
+                continue;
+            }
+            $key = $column['fieldKey'] ?? null;
+            if (!is_string($key) || $key === '') {
+                continue;
+            }
+            if (in_array($key, ['id_users', 'user_name', 'user_code', 'public_id'], true)) {
+                continue;
+            }
+            $keep[] = $key;
+        }
+
+        $out = [];
+        foreach ($this->engine->run($query)->rows as $row) {
+            $item = [];
+            foreach ($keep as $key) {
+                $item[$key] = $this->previewCell($row[$key] ?? null);
+            }
+            $out[] = $item;
+        }
+
+        return $out;
+    }
+
+    private function previewCell(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_array($value)) {
+            $encoded = json_encode($value);
+
+            return is_string($encoded) ? $encoded : null;
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+
+        return null;
     }
 
     private function buildSqlShape(

@@ -19,8 +19,11 @@ use App\Service\CMS\Common\SectionAccessibleRouteService;
 use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataQuery\DataConfigQueryBuilder;
 use App\Service\CMS\DataQuery\DataConfigValidator;
+use App\Service\CMS\DataQuery\DataQueryEngine;
+use App\Service\CMS\DataQuery\DataQueryResult;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Exception\ServiceException;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\InterpolationService;
@@ -151,6 +154,10 @@ final class DataQueryPreviewServiceTest extends TestCase
         $keys->method('getNameToFieldKey')->willReturn([]);
         $cms = $this->createStub(CmsPreferenceService::class);
         $cms->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $translations = $this->createStub(TranslationResolver::class);
+        $translations->method('effectiveDefaultLanguageId')->willReturn(1);
+        $engine = $this->createStub(DataQueryEngine::class);
+        $engine->method('run')->willReturn(new DataQueryResult([], null));
         $connection = $this->createStub(Connection::class);
         $connection->method('fetchOne')->willReturn(false);
         $entityManager = $this->createStub(EntityManagerInterface::class);
@@ -169,6 +176,8 @@ final class DataQueryPreviewServiceTest extends TestCase
             new InterpolationService(),
             $clock,
             $cms,
+            $translations,
+            $engine,
         );
     }
 }

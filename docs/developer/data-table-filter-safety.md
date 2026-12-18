@@ -3,7 +3,7 @@
 **Audience:** Developers and security reviewers  
 **Status:** Active  
 **Applies to:** `tpfwb-backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
-**Last verified:** 2026-12-16 (filters are structured groups; the SQL-text translator and `DataTableFilterService` are gone, D304, D322); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `get_data_table_*` procedures dropped by `Version20261211235651`, D270); 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the entry rows and the `data_config` interpolation moved out of `PageService` into `LoopRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
+**Last verified:** 2026-12-18 (preview rows, D332); 2026-12-16 (filters are structured groups; the SQL-text translator and `DataTableFilterService` are gone, D304, D322); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `get_data_table_*` procedures dropped by `Version20261211235651`, D270); 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the entry rows and the `data_config` interpolation moved out of `PageService` into `LoopRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
 **Source of truth:** `App\Service\CMS\DataQuery\DataConfigValidator`, `App\Service\CMS\DataQuery\DataFilterJson`, `App\Service\CMS\DataQuery\DataQueryEngine`, `App\Service\CMS\DataQuery\DataConfigQueryBuilder`, `App\Service\CMS\DataRead\DataReadService`, `App\Service\CMS\Admin\DataBrowserReader`
 
 Authors write structured filter groups in the CMS (`data_config.filter`, the
@@ -62,12 +62,16 @@ substitute for **Data table**.
 
 `POST /cms-api/v1/admin/data/query-preview` (permission `admin.data.read`) takes
 `{"table": int, "filter": <group>|null, "time_range": string|null, "sort": [...], "limit": int, "current_user": bool}`
-and optional `section_id`, `route_params` and `route_requirements`. A missing
+and optional `retrieve`, `section_id`, `route_params` and `route_requirements`. A missing
 `sort` or `limit` defaults to `record_id desc` and `25`. The same
 `DataConfigValidator` and `DataConfigQueryBuilder` the real read uses describe
-the engine call. Nothing is executed. A filter the validator refuses is
-`400` with that code. The response key `stored_procedure` keeps its old name so
-existing clients still render it; it now describes the engine call.
+the engine call, then the preview reads at most 25 of those rows. A missing
+sample value reads nothing: `rows` is `null`. A caller without the delete
+right on the table sees only records of people in their groups, with a
+warning. Preview rows never name a person, a user id or a code. A filter the
+validator refuses is `400` with that code. The response key `stored_procedure`
+keeps its old name so existing clients still render it; it now describes the
+engine call.
 
 ## Tests
 
@@ -77,7 +81,7 @@ existing clients still render it; it now describes the engine call.
 - Structured `data_config` reads: `tests/Service/CMS/Common/DataConfigReadTest.php`, `tests/Controller/Api/V1/Admin/DataConfigSaveTest.php`
 - Engine: `tests/Integration/Repository/FormListQueryTest.php`
 - List first paint and loop rows: `tests/Integration/CMS/FormListHydrationTest.php`, `tests/Integration/CMS/LoopHydrationTest.php`
-- Preview contract: `tests/Controller/Api/V1/Admin/DataQueryPreviewSchemaContractTest.php`
+- Preview contract: `tests/Controller/Api/V1/Admin/DataQueryPreviewSchemaContractTest.php`, `tests/Controller/Api/V1/Admin/DataQueryPreviewRowsTest.php`
 
 ## Related references
 

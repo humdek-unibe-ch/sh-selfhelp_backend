@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-18 (a refused write names the record by its public id, D327; `q` server search on `GET /admin/data`, D328); 2026-12-16 (table and column history routes, journal kinds `data_table` and `data_column`, D319; `GET /admin/data` pages, sorts and filters on the server; each row carries `public_id`, D322); 2026-12-08 (the table list and the rows of the Data browser are read by `DataBrowserReader`, the column admin is `DataColumnAdminService`, and the export files are built by `DataTableExportService`, after the split of `AdminDataController`, `DataService` and `DataTableService`); 2026-11-26.
+Last verified: 2026-12-18 (preview rows, D332; column `valueType`, F721); 2026-12-18 (a refused write names the record by its public id, D327; `q` server search on `GET /admin/data`, D328); 2026-12-16 (table and column history routes, journal kinds `data_table` and `data_column`, D319; `GET /admin/data` pages, sorts and filters on the server; each row carries `public_id`, D322); 2026-12-08 (the table list and the rows of the Data browser are read by `DataBrowserReader`, the column admin is `DataColumnAdminService`, and the export files are built by `DataTableExportService`, after the split of `AdminDataController`, `DataService` and `DataTableService`); 2026-11-26.
 Source of truth: `App\Controller\Api\V1\Admin\AdminDataController`, `App\Controller\Api\V1\Admin\AdminDataHistoryController`, `App\Service\CMS\Admin\DataBrowserReader`, `App\Service\CMS\Admin\DataTableExportService`, `App\Service\CMS\DataColumnAdminService`, the request schemas under `config/schemas/api/v1/requests/admin/`, and the `api_routes` rows seeded by `migrations/Version20260603092955.php`, `migrations/Version20260626121351.php` and `migrations/Version20260629074552.php`. Table and column history routes are in `Version20261216164519.php`.
 
 ## Overview
@@ -152,16 +152,21 @@ before the reference was stored or by a job or an import. See
 **Endpoint:** `POST /cms-api/v1/admin/data/query-preview` (`admin.data.read`)
 
 Body: `{"table": int, "filter": <group>|null, "time_range": string|null, "sort": [...], "limit": int, "current_user": bool}`,
-plus optional `section_id`, `route_params` and `route_requirements`. A missing `sort` or `limit` defaults to
-`record_id desc` and `25`. The preview uses the same validator and query builder as a `data_config` read and does
-not execute the query. A refused entry answers `400` with the validator code and `meta.path`. The response key
-`stored_procedure` keeps its old name; it describes the engine call.
+plus optional `retrieve` (`first`, `last`, `all`, `all_as_array` or `JSON`; default `all`), `section_id`, `route_params` and `route_requirements`. A missing `sort` or `limit` defaults to
+`record_id desc` and `25`. The preview uses the same validator and query builder as a `data_config` read, then
+reads the first records that page would read, at most 25. `rows` in the answer is that list, each cell a string or
+`null`. A caller without the delete right on the table sees only records of people in their groups, with the
+warning `Only records of people in your groups are shown here. The page shows every matching record.`
+`rows` is `null` when a value is missing (a `{{route.…}}` with no sample, or a `{{…}}` known only on the page)
+and the preview reads nothing. Names, user ids, user codes and public ids are never in a preview row.
+A refused entry answers `400` with the validator code and `meta.path`. The response key
+`stored_procedure` keeps its old name; it describes the engine call. `language_id` is the CMS default language.
 
 ### Get columns / column names
 
 - `GET /cms-api/v1/admin/data/tables/{tableName}/columns`
   (query parameter `deleted=only|include` lists the columns marked deleted, with `deleted_at`; needs `admin.data.delete_columns`)
-  → `{ "data": { "columns": [ { "id": 1, "fieldKey": "email", "displayName": "Email address", "locked": false, "standard": false, "isFile": false }, ... ] } }`
+  → `{ "data": { "columns": [ { "id": 1, "fieldKey": "email", "displayName": "Email address", "locked": false, "standard": false, "isFile": false, "valueType": "text" }, ... ] } }`
   ([schema](../../../config/schemas/api/v1/responses/admin/data_table_columns.json)).
   `fieldKey` is the immutable storage key (always present for a real column);
   `displayName` is the curated label and may be `null` (clients fall back to
@@ -175,6 +180,11 @@ not execute the query. A refused entry answers `400` with the validator code and
   structure, so a client must not infer it from a cell's value (a text answer can
   look like a path). It is `false` for standard columns and for tables that are
   not core forms (surveys, validation inputs).
+  `valueType` is the type of the column's values (`text`, `number`, `date`,
+  `datetime`, `boolean` or `file`); filters and sorts compare by it. A standard
+  column is `datetime` for `entry_date` and `text` otherwise (`record_id` stays
+  `text`: a filter compares it with a public id). Another column is `file` when
+  `isFile` is true, else the column's stored value type.
 - `GET /cms-api/v1/admin/data/tables/{tableName}/column-names`
   → `{ "data": { "columnNames": ["email", "name", ...] } }`. These are
   **field keys** (the stable storage identities), not display labels.

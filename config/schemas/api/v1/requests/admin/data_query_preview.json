@@ -23,6 +23,10 @@
     "current_user": {
       "type": "boolean"
     },
+    "retrieve": {
+      "type": "string",
+      "enum": ["first", "last", "all", "all_as_array", "JSON"]
+    },
     "section_id": {
       "type": "integer",
       "minimum": 1
