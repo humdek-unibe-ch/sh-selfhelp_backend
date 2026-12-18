@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-16 (`GET /admin/registration-codes/{id}/history`, journal kind `registration_code`, D319); 2026-12-04.
+Last verified: 2026-12-18 (a code with a user is used, F714); 2026-12-16 (`GET /admin/registration-codes/{id}/history`, journal kind `registration_code`, D319); 2026-12-04.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -33,7 +33,7 @@ Retrieve a paginated list of registration codes with optional filtering.
 - `pageSize` (int, default `20`, max `100`): Items per page
 - `search` (string, optional): Partial match on `code`
 - `id_groups` (int, optional): Filter by group ID. Matches every code that grants this group (`validation_code_groups`).
-- `status` (string, optional): `available` (not yet consumed) or `used` (consumed)
+- `status` (string, optional): `available` (never consumed and no user) or `used` (consumed, or bound to a user)
 - `sort` (string, optional): `created_at` (default) or `consumed_at`
 - `sortDirection` (string, optional): `asc` or `desc` (default `desc`)
 
@@ -78,7 +78,7 @@ Retrieve a paginated list of registration codes with optional filtering.
 }
 ```
 
-Each code exposes the groups it grants as `group_ids` and `group_names` (ordered by group name, index by index aligned; empty when the code has no group). There is no single "primary group" field. `id_users` and `user_email` name the account that consumed the code (`null` while it is available).
+Each code exposes the groups it grants as `group_ids` and `group_names` (ordered by group name, index by index aligned; empty when the code has no group). There is no single "primary group" field. `id_users` and `user_email` name the account bound to the code (`null` while it is available). A code with a user is used even when `consumed` is still null (`is_consumed` is then true).
 
 [View JSON Schema](../../../config/schemas/api/v1/entities/registrationCodeEntity.json)
 
@@ -105,8 +105,8 @@ Return the code counts for the page tiles as a breakdown of the whole visible se
 ```
 
 - `total` — all registration codes visible to the caller. Equal to the **unfiltered** `totalCount` the [list endpoint](#list-registration-codes) returns for the same caller.
-- `available` — codes with no consumer (`consumed IS NULL` / `is_consumed = false`).
-- `used` — consumed codes.
+- `available` — codes that were never consumed and have no user (`consumed IS NULL AND id_users IS NULL`).
+- `used` — codes that were consumed or that belong to a user.
 - **Contract:** `available + used === total` (the frontend renders them as a breakdown of the whole, so this invariant always holds).
 
 The list is not group/ACL scoped, so neither is this — the two always agree on `total`.
@@ -208,9 +208,9 @@ X7QP1NR4,Participants,Used,2026-06-01 08:00:00,2026-06-01 09:15:22,person@exampl
 ```
 
 - `group_name` lists every group the code grants, joined by `; ` (empty when the code has no group).
-- `user_email` is the account that consumed the code (empty while it is available).
-- `status` is `Available` or `Used`.
-- `consumed_at` is empty when the code has not been used.
+- `user_email` is the account bound to the code (empty while it is available).
+- `status` is `Available` or `Used`. A code with a user is `Used` even when `consumed_at` is empty.
+- `consumed_at` is empty when the code was never consumed.
 - Results are ordered by `created_at DESC`.
 
 **Permissions:** `admin.registration_code.read`

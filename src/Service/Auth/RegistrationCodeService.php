@@ -36,6 +36,10 @@ class RegistrationCodeService extends BaseService
     /** Length of a generated registration code (~2.8 trillion combinations). */
     private const CODE_LENGTH = 8;
 
+    private const AVAILABLE_SQL = 'vc.consumed IS NULL AND vc.id_users IS NULL';
+
+    private const USED_SQL = '(vc.consumed IS NOT NULL OR vc.id_users IS NOT NULL)';
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
@@ -69,9 +73,9 @@ class RegistrationCodeService extends BaseService
         }
 
         if (($filters['status'] ?? null) === 'available') {
-            $where[] = 'vc.consumed IS NULL';
+            $where[] = self::AVAILABLE_SQL;
         } elseif (($filters['status'] ?? null) === 'used') {
-            $where[] = 'vc.consumed IS NOT NULL';
+            $where[] = self::USED_SQL;
         }
 
         $allowedSort = ['created_at' => 'vc.created', 'consumed_at' => 'vc.consumed'];
@@ -120,7 +124,7 @@ class RegistrationCodeService extends BaseService
                     'group_names' => $groups['names'] ?? [],
                     'created_at'  => is_string($row['created']) ? $row['created'] : '',
                     'consumed_at' => is_string($row['consumed']) ? $row['consumed'] : null,
-                    'is_consumed' => $row['consumed'] !== null,
+                    'is_consumed' => $row['consumed'] !== null || is_numeric($row['id_users']),
                     'id_users'    => is_numeric($row['id_users']) ? (int) $row['id_users'] : null,
                     'user_email'  => is_string($row['user_email']) ? $row['user_email'] : null,
                 ];
@@ -141,8 +145,8 @@ class RegistrationCodeService extends BaseService
     }
 
     /**
-     * Count every registration code, split into available (never consumed) and
-     * used (consumed). Unfiltered by design: it describes the whole visible set,
+     * Count every registration code, split into available (never consumed and
+     * no user) and used (consumed or bound to a user). Unfiltered by design: it describes the whole visible set,
      * so `total` equals the unfiltered `totalCount` {@see getAll()} returns for
      * the same caller. The list is not group/ACL scoped, so neither is this.
      *
@@ -155,7 +159,7 @@ class RegistrationCodeService extends BaseService
         $row = $this->entityManager->getConnection()->fetchAssociative(
             'SELECT
                  COUNT(*)                                      AS total,
-                 SUM(CASE WHEN vc.consumed IS NULL THEN 1 ELSE 0 END) AS available
+                 SUM(CASE WHEN ' . self::AVAILABLE_SQL . ' THEN 1 ELSE 0 END) AS available
                FROM validation_codes vc'
         );
 
@@ -191,9 +195,9 @@ class RegistrationCodeService extends BaseService
         }
 
         if (($filters['status'] ?? null) === 'available') {
-            $where[] = 'vc.consumed IS NULL';
+            $where[] = self::AVAILABLE_SQL;
         } elseif (($filters['status'] ?? null) === 'used') {
-            $where[] = 'vc.consumed IS NOT NULL';
+            $where[] = self::USED_SQL;
         }
 
         $whereClause = $where ? ' WHERE ' . implode(' AND ', $where) : '';
@@ -205,7 +209,7 @@ class RegistrationCodeService extends BaseService
                        FROM validation_code_groups vcg
                        JOIN `groups` g2 ON g2.id = vcg.id_groups
                       WHERE vcg.code = vc.code) AS group_name,
-                    vc.created, vc.consumed, u.email AS user_email
+                    vc.created, vc.consumed, vc.id_users, u.email AS user_email
                FROM validation_codes vc
                LEFT JOIN `users` u ON u.id = vc.id_users"
             . $whereClause
@@ -216,7 +220,7 @@ class RegistrationCodeService extends BaseService
         return array_map(fn(array $row) => [
             'code'        => is_string($row['code']) ? $row['code'] : '',
             'group_name'  => is_string($row['group_name']) ? $row['group_name'] : '',
-            'status'      => $row['consumed'] !== null ? 'Used' : 'Available',
+            'status'      => $row['consumed'] !== null || is_numeric($row['id_users']) ? 'Used' : 'Available',
             'created_at'  => is_string($row['created']) ? $row['created'] : '',
             'consumed_at' => is_string($row['consumed']) ? $row['consumed'] : '',
             'user_email'  => is_string($row['user_email']) ? $row['user_email'] : '',
@@ -336,7 +340,7 @@ class RegistrationCodeService extends BaseService
         // not count against the cap, so the table can keep issuing codes as old
         // ones are used.
         $rawTotal = $this->entityManager->getConnection()->fetchOne(
-            'SELECT COUNT(*) FROM validation_codes WHERE consumed IS NULL'
+            'SELECT COUNT(*) FROM validation_codes WHERE consumed IS NULL AND id_users IS NULL'
         );
         $currentTotal = is_numeric($rawTotal) ? (int) $rawTotal : 0;
         if ($currentTotal + $count > $this->totalMax) {
