@@ -43,6 +43,28 @@ final class FormListPublicIdTest extends QaWebTestCase
         self::assertSame($w['publicId'], $row['record_id']);
     }
 
+    public function testFormValuesCarryOnlyThePublicId(): void
+    {
+        $w = $this->ownRecord('qa_pid_fv');
+        $this->pages->setSectionField($w['list'], 'allow_update', '1');
+        $data = $this->assertEnvelopeSuccess($this->state(
+            $w['page'],
+            $w['list'],
+            'list.record=' . $w['publicId'] . '&list.mode=edit',
+            $w['token'],
+        ));
+        $selected = $data['selected'] ?? null;
+        self::assertIsArray($selected);
+        $formValues = $selected['form_values'] ?? null;
+        self::assertIsArray($formValues);
+        self::assertNotSame([], $formValues);
+        $row = $formValues[0];
+        self::assertIsArray($row);
+        self::assertSame($w['publicId'], $row['record_id'] ?? null);
+        self::assertArrayNotHasKey('public_id', $row);
+        self::assertArrayNotHasKey('owner_public_id', $row);
+    }
+
     public function testHistoryByPublicId(): void
     {
         $w = $this->ownRecord('qa_pid_hist');

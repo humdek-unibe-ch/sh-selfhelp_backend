@@ -9,10 +9,6 @@
     "data": {
       "type": "object",
       "properties": {
-        "user_id": {
-          "type": "integer",
-          "description": "User ID"
-        },
         "email": {
           "type": "string",
           "format": "email",
@@ -32,7 +28,6 @@
         }
       },
       "required": [
-        "user_id",
         "email",
         "token_valid",
         "message"

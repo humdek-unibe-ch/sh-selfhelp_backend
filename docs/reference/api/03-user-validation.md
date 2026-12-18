@@ -3,7 +3,7 @@
 - **Audience:** developers and integrators.
 - **Status:** active.
 - **Applies to:** TPF Workbench backend 0.2.0.
-- **Last verified:** 2026-12-16 (the link and both routes carry only the 32-hex token; GET sets `activated_at` without consuming the token; D313, D314); 2026-12-08 (the controller calls `UserValidationCompletionService`; behaviour unchanged); 2026-11-30 (rewritten from the controller and schemas: the request has no `user_name`, `confirm_password` or `language_id`, and the answer holds no tokens; invented frontend and test samples removed).
+- **Last verified:** 2026-12-18 (GET and complete answers carry no `user_id`, D313, D327); 2026-12-16 (the link and both routes carry only the 32-hex token; GET sets `activated_at` without consuming the token; D313, D314); 2026-12-08 (the controller calls `UserValidationCompletionService`; behaviour unchanged); 2026-11-30 (rewritten from the controller and schemas: the request has no `user_name`, `confirm_password` or `language_id`, and the answer holds no tokens; invented frontend and test samples removed).
 - **Source of truth:** `src/Controller/Api/V1/Auth/UserValidationController.php`, `src/Service/Auth/UserValidationService.php`, `src/Service/Auth/UserValidationCompletionService.php`, `config/schemas/api/v1/requests/auth/complete_validation.json`, `config/schemas/api/v1/responses/auth/validate_token.json`, `config/schemas/api/v1/responses/auth/complete_validation.json`.
 
 A new user (registered through a `register` section, or created by an admin) gets an email with a link `/validate/{token}` (32 hex characters). The `validate` style on that page checks the token and then completes the account. Both routes are public (`api_routes.is_public`). The stored `users.token` is the SHA-256 hex of that token.
@@ -17,7 +17,6 @@ Looks up the hashed token. A valid token sets `users.activated_at` when it is st
 ```json
 {
   "data": {
-    "user_id": 123,
     "email": "user@example.com",
     "name": "Jane Doe",
     "token_valid": true,
@@ -26,7 +25,7 @@ Looks up the hashed token. A valid token sets `users.activated_at` when it is st
 }
 ```
 
-The success answer still carries the integer `user_id` of the looked-up user.
+The success answer names the person by `email` and `name` only; it carries no user id.
 
 ## Complete the account
 
@@ -56,7 +55,6 @@ What happens (`UserValidationCompletionService::complete()`): first `UserValidat
 {
   "data": {
     "message": "Account validation completed successfully",
-    "user_id": 123,
     "email": "user@example.com",
     "name": "Jane Doe"
   }

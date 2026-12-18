@@ -55,7 +55,10 @@ final class LegacyRecordVersionTest extends QaWebTestCase
         $offered = $this->prefillRows($page, $form, $token);
         self::assertNotSame([], $offered, 'The page prefills the record of the signed-in person.');
         foreach ($offered as $row) {
-            self::assertSame($recordId, self::coerceInt($row['record_id'] ?? null));
+            self::assertSame($this->publicIdOfRecord($recordId), $row['record_id'] ?? null);
+            self::assertArrayNotHasKey('public_id', $row);
+            self::assertArrayNotHasKey('owner_public_id', $row);
+            self::assertIsString($row['id_users'] ?? null);
             self::assertSame(1, $row['_version'] ?? null, 'Every prefilled row carries the version the record has now.');
         }
 

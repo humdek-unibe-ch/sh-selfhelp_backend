@@ -59,7 +59,6 @@ class UserValidationController extends AbstractController
             $user = $this->userValidationService->requireUserForToken($token);
 
             return $this->responseFormatter->formatSuccess([
-                'user_id' => $user->getId(),
                 'email' => $user->getEmail(),
                 'name' => $user->getName(),
                 'token_valid' => true,
@@ -109,7 +108,6 @@ class UserValidationController extends AbstractController
 
             return $this->responseFormatter->formatSuccess([
                 'message' => 'Account validation completed successfully',
-                'user_id' => $user->getId(),
                 'email' => $user->getEmail(),
                 'name' => $user->getName(),
             ], 'responses/auth/complete_validation', Response::HTTP_OK, true);

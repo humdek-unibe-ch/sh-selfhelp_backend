@@ -14,6 +14,7 @@ use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\Core\PublicId;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -103,7 +104,7 @@ class FormRecordReader
         // them back to the current human input name for prefill (issue #56).
         // Applied after the cache read so a rename reflects immediately. The same goes for the
         // record version the person's next save must name (`expected_version`).
-        return $this->dataService->withRecordVersions($this->remapRecordKeysToInputNames($dataTableName, $records));
+        return $this->toPublicRows($this->dataService->withRecordVersions($this->remapRecordKeysToInputNames($dataTableName, $records)));
     }
 
     /**
@@ -174,7 +175,41 @@ class FormRecordReader
 
         $records = $this->remapRecordKeysToInputNames($dataTableName, $records);
 
-        return $withVersion ? $this->dataService->withRecordVersions($records) : $records;
+        return $this->toPublicRows($withVersion ? $this->dataService->withRecordVersions($records) : $records);
+    }
+
+    /**
+     * Participant-facing prefill rows: `record_id` and `id_users` are public ids;
+     * integer ids and the extra `public_id` / `owner_public_id` keys are removed.
+     * Call after {@see DataService::withRecordVersions()} (it needs the integer).
+     *
+     * @param array<array-key, mixed> $records
+     * @return array<array-key, mixed>
+     */
+    private function toPublicRows(array $records): array
+    {
+        $out = [];
+        foreach ($records as $index => $record) {
+            if (!is_array($record)) {
+                $out[$index] = $record;
+                continue;
+            }
+            $publicId = $record['public_id'] ?? null;
+            if (is_string($publicId) && PublicId::isValid($publicId)) {
+                $record['record_id'] = $publicId;
+            } else {
+                unset($record['record_id']);
+            }
+            unset($record['public_id']);
+            if (array_key_exists('owner_public_id', $record) || array_key_exists('id_users', $record)) {
+                $owner = $record['owner_public_id'] ?? null;
+                $record['id_users'] = is_string($owner) && PublicId::isValid($owner) ? $owner : null;
+                unset($record['owner_public_id']);
+            }
+            $out[$index] = $record;
+        }
+
+        return $out;
     }
 
     /**

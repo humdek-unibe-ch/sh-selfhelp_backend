@@ -65,6 +65,7 @@ final class UserValidationControllerTest extends QaWebTestCase
 
         self::assertSame(QaBaselineFixture::QA_GUEST_EMAIL, $data['email']);
         self::assertTrue($data['token_valid']);
+        self::assertArrayNotHasKey('user_id', $data);
     }
 
     public function testValidateTokenRejectsAWrongToken(): void
@@ -89,7 +90,7 @@ final class UserValidationControllerTest extends QaWebTestCase
             ], null)
         );
 
-        self::assertSame($userId, $data['user_id']);
+        self::assertArrayNotHasKey('user_id', $data);
         self::assertSame($newName, $data['name']);
 
         $this->em()->clear();
