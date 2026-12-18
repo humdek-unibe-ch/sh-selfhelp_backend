@@ -59,7 +59,19 @@ final class PluginCallerTest extends QaKernelTestCase
         $this->signInAs(null);
 
         self::assertNull($this->caller->userId());
+        self::assertNull($this->caller->userPublicId());
         self::assertFalse($this->caller->holds(QaItemPluginFixture::PLUGIN_ID, QaItemPluginFixture::PERMISSION_READ));
+    }
+
+    public function testTheCallersPublicId(): void
+    {
+        $this->signInAs(null);
+        self::assertNull($this->caller->userPublicId());
+
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_USER_EMAIL]);
+        self::assertInstanceOf(User::class, $user);
+        $this->signInAs((int) $user->getId());
+        self::assertSame($user->getPublicId(), $this->caller->userPublicId());
     }
 
     public function testAUserHoldsThePluginPermissionsOfTheirRolesOnly(): void

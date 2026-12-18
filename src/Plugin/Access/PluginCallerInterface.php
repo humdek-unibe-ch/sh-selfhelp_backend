@@ -22,6 +22,9 @@ interface PluginCallerInterface
     /** The signed-in user (the impersonated one during an impersonation), or null for a visitor. */
     public function userId(): ?int;
 
+    /** The public id (UUID v4) of the signed-in user, for anything a client sees; null for a visitor. */
+    public function userPublicId(): ?string;
+
     /** The caller's timezone: the signed-in user's, else the CMS default, else UTC (daily windows, dates shown to them). */
     public function timezone(): \DateTimeZone;
 

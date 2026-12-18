@@ -35,6 +35,11 @@ final class PluginCaller implements PluginCallerInterface
         return $this->userContext->getEffectiveUserId();
     }
 
+    public function userPublicId(): ?string
+    {
+        return $this->userContext->getCurrentUser()?->getPublicId();
+    }
+
     public function timezone(): \DateTimeZone
     {
         $code = $this->userContext->getCurrentUser()?->getTimezone()?->getLookupCode()
