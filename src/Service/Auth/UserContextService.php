@@ -119,24 +119,12 @@ class UserContextService implements ResetInterface
 
     /**
      * The id of the *actual* admin behind an impersonation session, or
-     * `null` if the caller is not impersonating. Reads RFC 8693 `act.sub`
-     * and nothing else.
+     * `null` if the caller is not impersonating. The authenticator resolved
+     * the integer once from `act.sub` onto the request.
      */
     public function getImpersonatedByUserId(): ?int
     {
-        $payload = $this->getJwtPayload();
-        if ($payload === null || empty($payload['impersonation'])) {
-            return null;
-        }
-
-        if (isset($payload['act']) && is_array($payload['act'])) {
-            $act = $payload['act'];
-            if (isset($act['sub']) && is_scalar($act['sub'])) {
-                return (int) $act['sub'];
-            }
-        }
-
-        return null;
+        return $this->isImpersonating() ? $this->request->impersonatorUserId() : null;
     }
 
     /**

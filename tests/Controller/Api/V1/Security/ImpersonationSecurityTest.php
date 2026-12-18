@@ -46,7 +46,7 @@ final class ImpersonationSecurityTest extends QaWebTestCase
         $admin = $this->user(QaBaselineFixture::QA_ADMIN_EMAIL);
         $target = $this->user(QaBaselineFixture::QA_USER_EMAIL);
 
-        $minted = $jwt->createImpersonationToken($target, (int) $admin->getId());
+        $minted = $jwt->createImpersonationToken($target, $admin);
         $this->impersonationToken = $this->asString($minted['access_token']);
     }
 
@@ -75,6 +75,8 @@ final class ImpersonationSecurityTest extends QaWebTestCase
     public function testImpersonatedMutationIsAuditedAgainstTheAdmin(): void
     {
         $before = $this->impersonationAuditCount();
+        $admin = $this->user(QaBaselineFixture::QA_ADMIN_EMAIL);
+        $target = $this->user(QaBaselineFixture::QA_USER_EMAIL);
 
         // A non-forbidden unsafe route. qa.user lacks admin.cache.clear so the
         // request is ultimately denied (403), but the impersonation audit runs
@@ -85,6 +87,24 @@ final class ImpersonationSecurityTest extends QaWebTestCase
             $before,
             $this->impersonationAuditCount(),
             'Every mutation under an impersonation token must be audited against the original admin.',
+        );
+
+        $newest = $this->em->createQueryBuilder()
+            ->select('t.transactionLog')
+            ->from(Transaction::class, 't')
+            ->where('t.transactionLog LIKE :needle')
+            ->setParameter('needle', '%Impersonated mutation%')
+            ->orderBy('t.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getSingleScalarResult();
+        self::assertIsString($newest);
+        $decoded = json_decode($newest, true);
+        self::assertIsArray($decoded);
+        $verbal = $this->asString($decoded['verbal_log'] ?? '');
+        self::assertStringStartsWith(
+            sprintf('Impersonated mutation: admin_id=%d -> target_id=%d', (int) $admin->getId(), (int) $target->getId()),
+            $verbal,
         );
     }
 

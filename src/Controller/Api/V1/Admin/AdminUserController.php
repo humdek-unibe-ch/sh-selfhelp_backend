@@ -752,8 +752,9 @@ class AdminUserController extends AbstractController
      *
      * The endpoint must be called WITH the impersonation JWT in the
      * Authorization header (i.e. while still impersonating). Server-side
-     * we recover the original admin id from the `act.sub` claim, blacklist
-     * the token so it cannot be replayed, and write an audit entry.
+     * we recover the original admin id from the request (resolved once from
+     * `act.sub` by the authenticator), blacklist the token so it cannot be
+     * replayed, and write an audit entry.
      *
      * Idempotent: calling without an impersonation token returns 200 with
      * `stopped: false` so the BFF can safely retry.
@@ -788,11 +789,8 @@ class AdminUserController extends AbstractController
                 return $this->responseFormatter->formatSuccess(['stopped' => false]);
             }
 
-            $act = is_array($payload['act'] ?? null) ? $payload['act'] : [];
-            $adminRaw = $act['sub'] ?? 0;
-            $adminUserId = is_numeric($adminRaw) ? (int) $adminRaw : 0;
-            $targetRaw = $payload['id_users'] ?? $currentUser->getId();
-            $targetUserId = is_numeric($targetRaw) ? (int) $targetRaw : 0;
+            $adminUserId = $this->userContextService->getImpersonatedByUserId() ?? 0;
+            $targetUserId = (int) $currentUser->getId();
 
             if ($adminUserId <= 0) {
                 return $this->responseFormatter->formatError(

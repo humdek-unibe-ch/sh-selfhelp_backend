@@ -28,6 +28,12 @@ final class RequestContext
     /** The request attribute under which the token authenticator keeps the decoded JWT payload. */
     public const TOKEN_PAYLOAD_ATTRIBUTE = '_jwt_payload';
 
+    /**
+     * The request attribute under which the token authenticator keeps the integer id of the
+     * administrator behind an impersonation token (resolved once from `act.sub`).
+     */
+    public const IMPERSONATOR_ID_ATTRIBUTE = '_impersonator_user_id';
+
     /** The header the clients send to say what they are: `web`, `mobile` or `mobile_and_web`. */
     public const CLIENT_TYPE_HEADER = 'X-Client-Type';
 
@@ -58,6 +64,18 @@ final class RequestContext
         $payload = $this->current()?->attributes->get(self::TOKEN_PAYLOAD_ATTRIBUTE);
 
         return is_array($payload) ? $payload : null;
+    }
+
+    /**
+     * The integer id of the administrator behind an impersonation token, or null when the
+     * request is not impersonating / has no request. The authenticator resolved it from
+     * `act.sub` once.
+     */
+    public function impersonatorUserId(): ?int
+    {
+        $value = $this->current()?->attributes->get(self::IMPERSONATOR_ID_ATTRIBUTE);
+
+        return is_int($value) && $value > 0 ? $value : null;
     }
 
     /** The HTTP method (`GET`, `POST`, ...). */

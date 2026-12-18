@@ -48,6 +48,7 @@ final class RequestContextTest extends TestCase
 
         self::assertFalse($context->hasRequest());
         self::assertNull($context->tokenPayload());
+        self::assertNull($context->impersonatorUserId());
         self::assertNull($context->method());
         self::assertNull($context->path());
         self::assertNull($context->pathInfo());
@@ -62,7 +63,7 @@ final class RequestContextTest extends TestCase
 
     public function testAnswersTheValuesOfTheCurrentRequest(): void
     {
-        $payload = ['id_users' => 7, 'impersonation' => true, 'act' => ['sub' => 1]];
+        $payload = ['sub' => '3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00', 'impersonation' => true, 'act' => ['sub' => '4a2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b01']];
         $request = Request::create(
             '/app/index.php/cms-api/v1/pages/home?guest_key=qa-secret',
             'POST',
@@ -82,11 +83,13 @@ final class RequestContextTest extends TestCase
             '{"qa":"body"}',
         );
         $request->attributes->set(RequestContext::TOKEN_PAYLOAD_ATTRIBUTE, $payload);
+        $request->attributes->set(RequestContext::IMPERSONATOR_ID_ATTRIBUTE, 9);
 
         $context = $this->contextOf($request);
 
         self::assertTrue($context->hasRequest());
         self::assertSame($payload, $context->tokenPayload());
+        self::assertSame(9, $context->impersonatorUserId());
         self::assertSame('POST', $context->method());
         self::assertSame('/app/index.php/cms-api/v1/pages/home', $context->path(), 'Base URL and path, never the query string.');
         self::assertSame('/cms-api/v1/pages/home', $context->pathInfo());

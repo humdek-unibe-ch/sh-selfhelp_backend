@@ -11,6 +11,7 @@ namespace App\Security;
 use App\Entity\User;
 use App\Http\RequestContext;
 use App\Service\Cache\Core\CacheService;
+use App\Service\Core\PublicId;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -73,23 +74,28 @@ class JWTTokenAuthenticator extends AbstractAuthenticator
         $request->attributes->set(RequestContext::TOKEN_PAYLOAD_ATTRIBUTE, $payload);
         $request->attributes->set('_jwt_token', $token);
 
-        // Assuming your JWT payload contains 'username' or 'email' as the user identifier
-        // Adjust 'email' to whatever claim you use (e.g., 'sub', 'id', 'user_identifier')
-        $userIdentifier = $payload['id_users'] ?? null;
-
-        if (null === $userIdentifier) {
-            throw new CustomUserMessageAuthenticationException('User identifier not found in token payload.');
+        $users = $this->entityManager->getRepository(User::class);
+        $publicId = $payload['sub'] ?? null;
+        if (!is_string($publicId) || !PublicId::isValid($publicId)) {
+            throw new CustomUserMessageAuthenticationException('User identifier in token payload is missing or invalid.');
         }
-        if (!is_numeric($userIdentifier)) {
-            throw new CustomUserMessageAuthenticationException('User identifier in token payload is invalid.');
+        $userId = $users->findIdByPublicId($publicId);
+        if ($userId === null) {
+            throw new CustomUserMessageAuthenticationException('User of the token not found.');
         }
-        $userId = (int) $userIdentifier;
+        if ($this->jwtService->isImpersonationPayload($payload)) {
+            $adminPublicId = $this->jwtService->getImpersonatorPublicId($payload);
+            $adminId = $adminPublicId === null ? null : $users->findIdByPublicId($adminPublicId);
+            if ($adminId === null) {
+                throw new CustomUserMessageAuthenticationException('The administrator of the impersonation token not found.');
+            }
+            $request->attributes->set(RequestContext::IMPERSONATOR_ID_ATTRIBUTE, $adminId);
+        }
 
         $user = $this->cache
             ->withCategory(CacheService::CATEGORY_USERS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
-            ->getItem("user_profile", fn() => $this->entityManager->getRepository(User::class)->findOneBy(['id' => $userId]));
-
+            ->getItem("user_profile", fn() => $users->findOneBy(['id' => $userId]));
 
         if (null === $user) {
             throw new CustomUserMessageAuthenticationException(sprintf('User "%d" not found.', $userId));

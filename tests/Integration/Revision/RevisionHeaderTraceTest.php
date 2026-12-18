@@ -13,6 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataTable;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
+use App\Http\RequestContext;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Users\PluginRecordWriterInterface;
@@ -454,16 +455,22 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
         return $result;
     }
 
-    /** The request of an impersonation session: the access token's claims name the administrator behind it. */
+    /** The request of an impersonation session: the authenticator resolved the administrator once. */
     private function impersonationRequest(int $adminId, int $targetId): Request
     {
+        $users = $this->em->getRepository(User::class);
+        $targetPublicId = $users->findPublicIdById($targetId);
+        $adminPublicId = $users->findPublicIdById($adminId);
+        self::assertNotNull($targetPublicId);
+        self::assertNotNull($adminPublicId);
+
         $request = Request::create('/qa/trace/impersonation', 'POST');
-        $request->attributes->set('_jwt_payload', [
-            'sub' => (string) $targetId,
-            'id_users' => $targetId,
+        $request->attributes->set(RequestContext::TOKEN_PAYLOAD_ATTRIBUTE, [
+            'sub' => $targetPublicId,
             'impersonation' => true,
-            'act' => ['sub' => (string) $adminId],
+            'act' => ['sub' => $adminPublicId],
         ]);
+        $request->attributes->set(RequestContext::IMPERSONATOR_ID_ATTRIBUTE, $adminId);
 
         return $request;
     }

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Humdek\QaLiveBundle\Controller;
 
 use App\Exception\ServiceException;
+use App\Plugin\Access\PluginCallerInterface;
 use App\Plugin\Users\PluginRecordWriterInterface;
 use App\Plugin\Users\UserNotManagedException;
 use App\Service\Core\ApiResponseFormatter;
@@ -25,6 +26,7 @@ final class QaLiveWriteForController
     public function __construct(
         private readonly PluginRecordWriterInterface $writer,
         private readonly ApiResponseFormatter $responses,
+        private readonly PluginCallerInterface $caller,
     ) {
     }
 
@@ -43,7 +45,7 @@ final class QaLiveWriteForController
             return new JsonResponse(['error' => 'owner_user_id and message are required.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $actorUserId = $this->userId($request);
+        $actorUserId = $this->userId();
         $contentRef = isset($body['content_ref']) && is_string($body['content_ref']) ? $body['content_ref'] : null;
         $table = isset($body['table']) && is_string($body['table']) && str_starts_with($body['table'], 'qa_live_')
             ? $body['table']
@@ -81,13 +83,8 @@ final class QaLiveWriteForController
         return $this->responses->formatSuccess(['record_id' => $recordId], null, Response::HTTP_CREATED);
     }
 
-    private function userId(Request $request): int
+    private function userId(): int
     {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload) && isset($payload['id_users']) && is_numeric($payload['id_users'])) {
-            return (int) $payload['id_users'];
-        }
-
-        return 0;
+        return $this->caller->userId() ?? 0;
     }
 }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Humdek\QaLiveBundle\Controller;
 
+use App\Plugin\Access\PluginCallerInterface;
 use App\Plugin\Resource\PluginResourceServiceInterface;
 use App\Service\Core\ApiResponseFormatter;
 use Humdek\QaLiveBundle\QaLiveCatalogue;
@@ -25,13 +26,14 @@ final class QaLiveAdminController
         private readonly QaLiveItemService $items,
         private readonly ApiResponseFormatter $responses,
         private readonly PluginResourceServiceInterface $resources,
+        private readonly PluginCallerInterface $caller,
     ) {
     }
 
     public function list(Request $request): JsonResponse
     {
         $all = $this->items->listAll();
-        $userId = $this->userId($request);
+        $userId = $this->userId();
         if ($userId < 1) {
             return $this->responses->formatSuccess(['items' => []]);
         }
@@ -55,7 +57,7 @@ final class QaLiveAdminController
             return new JsonResponse(['error' => 'title is required.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $item = $this->items->create($title, $this->userId($request));
+        $item = $this->items->create($title, $this->userId());
         $id = $item->getId();
 
         return $this->responses->formatSuccess([
@@ -127,13 +129,8 @@ final class QaLiveAdminController
         return $out;
     }
 
-    private function userId(Request $request): int
+    private function userId(): int
     {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload) && isset($payload['id_users']) && is_numeric($payload['id_users'])) {
-            return (int) $payload['id_users'];
-        }
-
-        return 0;
+        return $this->caller->userId() ?? 0;
     }
 }

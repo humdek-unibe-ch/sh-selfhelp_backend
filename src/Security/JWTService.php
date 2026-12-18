@@ -10,6 +10,7 @@ namespace App\Security;
 
 use App\Entity\RefreshToken;
 use App\Entity\User;
+use App\Service\Core\PublicId;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Exception\JWTDecodeFailureException;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -69,19 +70,18 @@ class JWTService
     }
 
     /**
-     * Create a JWT token for a user with minimal payload (security best practice)
+     * Create a JWT token for a user with minimal payload (security best practice).
+     * The only project claim is `sub` (the person's public id, UUID v4).
      */
     public function createToken(User $user): string
     {
-        // Create payload with minimal claims - no roles/permissions for security
         $payload = [
-            'id_users' => $user->getId()
+            'sub' => $user->getPublicId(),
         ];
-        
+
         // Note: Token TTL is configured in lexik_jwt_authentication.yaml
         // using the JWT_TOKEN_TTL environment variable
-        
-        // Create token with minimal payload
+
         return $this->jwtManager->createFromPayload($user, $payload);
     }
 
@@ -363,11 +363,8 @@ class JWTService
      * Create a short-lived JWT for impersonation.
      *
      * Claim shape follows RFC 8693 (OAuth 2.0 Token Exchange):
-     *   - `sub`          : target user id (effective principal — the
-     *                       standard OAuth subject claim)
-     *   - `id_users`     : same value, the project-internal alias every
-     *                       Symfony service already reads
-     *   - `act.sub`      : admin user id  (actual party — the "actor")
+     *   - `sub`          : target person's public id (effective principal)
+     *   - `act.sub`      : administrator's public id (actual party — the "actor")
      *   - `purpose`      : the literal string "impersonation" — RFC-compliant
      *                       way of declaring this token is NOT a regular
      *                       access token, useful for token-introspection
@@ -381,7 +378,7 @@ class JWTService
      *
      * @return array<string, mixed>
      */
-    public function createImpersonationToken(User $targetUser, int $adminUserId): array
+    public function createImpersonationToken(User $targetUser, User $admin): array
     {
         $ttl = (int) $this->params->get('jwt_impersonation_token_ttl');
         if ($ttl <= 0) {
@@ -389,10 +386,9 @@ class JWTService
         }
 
         $payload = [
-            'sub'           => (string) $targetUser->getId(),
-            'id_users'      => $targetUser->getId(),
+            'sub'           => $targetUser->getPublicId(),
             'act'           => [
-                'sub' => (string) $adminUserId,
+                'sub' => $admin->getPublicId(),
             ],
             'purpose'       => 'impersonation',
             'impersonation' => true,
@@ -403,7 +399,7 @@ class JWTService
 
         $this->logger->info('[JWTService] Impersonation token created.', [
             'target_user_id' => $targetUser->getId(),
-            'admin_user_id'  => $adminUserId,
+            'admin_user_id'  => $admin->getId(),
             'expires_in'     => $ttl,
         ]);
 
@@ -437,7 +433,7 @@ class JWTService
      * carrying this claim to GET + an allowlist of read/preview routes.
      *
      * Claims:
-     *   - `sub` / `id_users` : the admin user id (effective + in-house alias)
+     *   - `sub`              : the admin person's public id
      *   - `purpose`          : the literal string "mobile_preview"
      *   - `mobile_preview`   : `true` (fast-path boolean for the guard)
      *   - `exp`              : absolute expiry (seconds since epoch)
@@ -454,8 +450,7 @@ class JWTService
         }
 
         $payload = [
-            'sub'            => (string) $user->getId(),
-            'id_users'       => $user->getId(),
+            'sub'            => $user->getPublicId(),
             'purpose'        => 'mobile_preview',
             'mobile_preview' => true,
             'mobile_preview_scope' => $scope,
@@ -488,21 +483,21 @@ class JWTService
     }
 
     /**
-     * Extract the *original* admin user id from an impersonation payload.
-     * Returns `null` for regular tokens.
+     * Extract the *original* administrator's public id from an impersonation payload.
+     * Returns `null` for regular tokens or when `act.sub` is missing/invalid.
      *
      * Reads the standard RFC 8693 `act.sub` claim and nothing else: a token
-     * with only the retired `impersonated_by` or `act.id_users` claim is not
-     * an impersonation token.
+     * with only a retired actor claim is not an impersonation token.
      *
      * @param array<string, mixed> $payload
      */
-    public function getImpersonatorUserId(array $payload): ?int
+    public function getImpersonatorPublicId(array $payload): ?string
     {
         if (isset($payload['act']) && is_array($payload['act'])) {
             $act = $payload['act'];
-            if (isset($act['sub']) && is_scalar($act['sub'])) {
-                return (int) $act['sub'];
+            $sub = $act['sub'] ?? null;
+            if (is_string($sub) && PublicId::isValid($sub)) {
+                return $sub;
             }
         }
 

@@ -249,7 +249,7 @@ class ApiSecurityListener implements EventSubscriberInterface
             return;
         }
 
-        $this->auditImpersonatedMutation($request, $payload);
+        $this->auditImpersonatedMutation($request);
     }
 
     /**
@@ -259,15 +259,12 @@ class ApiSecurityListener implements EventSubscriberInterface
      *
      * Failures are swallowed (logged at error level) — we never want to
      * block a legitimate mutation because the audit log itself misbehaved.
-     *
-     * @param array<string,mixed> $payload
      */
-    private function auditImpersonatedMutation(Request $request, array $payload): void
+    private function auditImpersonatedMutation(Request $request): void
     {
         try {
-            $adminUserId  = $this->jwtService->getImpersonatorUserId($payload) ?? 0;
-            $targetUserRaw = $payload['id_users'] ?? 0;
-            $targetUserId = is_numeric($targetUserRaw) ? (int) $targetUserRaw : 0;
+            $adminUserId  = $this->userContextService->getImpersonatedByUserId() ?? 0;
+            $targetUserId = $this->userContextService->getCurrentUser()?->getId() ?? 0;
             $routeRaw     = $request->attributes->get('_route');
             $routeName    = is_string($routeRaw) ? $routeRaw : 'unknown';
 
