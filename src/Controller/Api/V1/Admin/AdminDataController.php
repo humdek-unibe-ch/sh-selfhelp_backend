@@ -162,6 +162,18 @@ class AdminDataController extends AbstractController
                 }
             }
 
+            $search = null;
+            if ($request->query->has('q')) {
+                $term = trim((string) $request->query->get('q'));
+                if ($term !== '') {
+                    $length = mb_strlen($term);
+                    if ($length < DataQueryLimits::SEARCH_MIN_LENGTH || $length > DataQueryLimits::SEARCH_MAX_LENGTH) {
+                        throw ServiceException::withText('request_invalid', 'A search has 2 to 100 characters.', Response::HTTP_BAD_REQUEST);
+                    }
+                    $search = $term;
+                }
+            }
+
             // The data browser is an analysis read: records of test users (`include_test=1`) and excluded records
             // (`include_excluded=1`) are left out unless asked for, and every row carries the marks (C11, C12).
             $analysis = AnalysisScope::fromFlags($request->query->get('include_test'), $request->query->get('include_excluded'));
@@ -178,6 +190,7 @@ class AdminDataController extends AbstractController
                 $sort,
                 $direction,
                 $filter,
+                $search,
             );
             $this->jsonSchemaValidationService->validate($payload, 'responses/admin/data/rows');
 

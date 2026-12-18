@@ -13,8 +13,10 @@ use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryLimits;
+use App\Service\CMS\DataQuery\DataSearch;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataRead\DataReadService;
+use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataRevision\RecordContentRefReader;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\Frontend\OptionLabelHydrator;
@@ -42,6 +44,7 @@ class DataBrowserReader extends BaseService
         private readonly RecordContentRefReader $contentRefs,
         private readonly OptionLabelHydrator $optionLabelHydrator,
         private readonly CmsPreferenceService $cmsPreferences,
+        private readonly FormRecordReader $formRecords,
     ) {
     }
 
@@ -87,6 +90,7 @@ class DataBrowserReader extends BaseService
         string $sort,
         string $direction,
         ?DataFilterGroup $filter,
+        ?string $search = null,
     ): array {
         $hasFullTableAccess = $this->dataTableService->canAccessDataTable(
             $currentUserId,
@@ -104,12 +108,22 @@ class DataBrowserReader extends BaseService
         $queryFilter = $filter ?? new DataFilterGroup();
         $offset = max(0, ($page - 1) * $pageSize);
 
+        $dataSearch = null;
+        if ($search !== null) {
+            $columns = array_slice(array_keys($this->formRecords->getColumnDisplayLabels((int) $dataTable->getId())), 0, DataQueryLimits::MAX_SEARCH_COLUMNS);
+            if ($columns === []) {
+                return ['rows' => [], 'optionLabelMaps' => [], 'pagination' => ['page' => $page, 'page_size' => $pageSize, 'total' => 0]];
+            }
+            $dataSearch = new DataSearch($search, $columns);
+        }
+
         if ($hasFullTableAccess) {
             $result = $this->dataRead->run(new DataQuery(
                 tableId: (int) $dataTable->getId(),
                 ownerScope: $userId !== null && $userId > 0 ? DataQuery::OWNER_USER : DataQuery::OWNER_ANY,
                 userId: $userId !== null && $userId > 0 ? $userId : null,
                 filter: $queryFilter,
+                search: $dataSearch,
                 sorts: $sorts,
                 limit: $pageSize,
                 offset: $offset,
@@ -126,6 +140,7 @@ class DataBrowserReader extends BaseService
                 ownerScope: DataQuery::OWNER_GROUPS,
                 userId: $currentUserId,
                 filter: $queryFilter,
+                search: $dataSearch,
                 sorts: $sorts,
                 limit: $pageSize,
                 offset: $offset,
