@@ -103,7 +103,7 @@ class RecordRestoreService extends BaseService
                 'expected_version_required',
                 'expected_version is required to restore a record',
                 Response::HTTP_BAD_REQUEST,
-                ['reason' => 'expected_version_required', 'record_id' => $recordId],
+                ['reason' => 'expected_version_required'],
             );
         }
         // Bringing an earlier state back carries the content reference that state was written with (C19);
@@ -138,7 +138,7 @@ class RecordRestoreService extends BaseService
                     'restore_blocked',
                     'Version ' . $fromVersion . ' cannot be restored as it is: some of its fields no longer fit this form.',
                     Response::HTTP_UNPROCESSABLE_ENTITY,
-                    ['reason' => 'restore_blocked', 'record_id' => $recordId, 'from_version' => $fromVersion, 'blockers' => $plan->blockers]
+                    ['reason' => 'restore_blocked', 'record_id' => $dataRow->getPublicId(), 'from_version' => $fromVersion, 'blockers' => $plan->blockers]
                 );
             }
             // What the restore would write must also satisfy the form as it is now (a rule that changed since

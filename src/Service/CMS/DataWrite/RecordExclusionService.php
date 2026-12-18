@@ -71,7 +71,7 @@ class RecordExclusionService extends BaseService
                     $excluded ? 'already_excluded' : 'not_excluded',
                     $excluded ? 'Record is already excluded' : 'Record is not excluded',
                     Response::HTTP_CONFLICT,
-                    ['code' => $excluded ? 'already_excluded' : 'not_excluded', 'record_id' => $recordId],
+                    ['code' => $excluded ? 'already_excluded' : 'not_excluded', 'record_id' => $dataRow->getPublicId()],
                 );
             }
 

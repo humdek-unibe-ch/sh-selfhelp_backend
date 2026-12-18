@@ -179,6 +179,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
         self::assertSame(422, $envelope['status'] ?? null, json_encode($envelope, JSON_THROW_ON_ERROR));
         $data = $this->at($envelope, 'data');
         self::assertSame('restore_blocked', $data['reason'] ?? null);
+        self::assertSame($recordIdPublic, $data['record_id'] ?? null);
         $blockers = $this->listOf($data, 'blockers');
         self::assertSame(
             [$keys['status']],
@@ -187,6 +188,24 @@ final class FormListWriteValidationTest extends QaWebTestCase
         self::assertSame('invalid_value', $blockers[0]['reason'] ?? null);
         self::assertSame($before, $this->footprint($tableId, $watchers), 'A blocked restore writes nothing, not even the fields that would have fit.');
         self::assertSame('Second', $this->cell($recordId, $keys['title']));
+        self::assertSame(2, $this->versionOf($recordId));
+    }
+
+    public function testAStaleRestoreNamesTheRecordByItsPublicId(): void
+    {
+        [$page, $list, , $form] = $this->world('qa_lwv_restore_stale', [], ['show_history' => '1']);
+        $token = $this->loginAsQaUser();
+        $recordIdPublic = $this->publicRecordId($this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'First', 'status' => 'open']))['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
+        $this->assertEnvelopeSuccess($this->update($token, $page, $form, $recordId, ['title' => 'Second', 'status' => 'done'], 1));
+
+        $envelope = $this->restore($token, $page, $list, $recordId, 1, 1);
+
+        self::assertSame(409, $envelope['status'] ?? null, json_encode($envelope, JSON_THROW_ON_ERROR));
+        self::assertSame(
+            ['reason' => 'stale_version', 'record_id' => $recordIdPublic, 'expected_version' => 1, 'current_version' => 2],
+            $this->at($envelope, 'data'),
+        );
         self::assertSame(2, $this->versionOf($recordId));
     }
 

@@ -3,7 +3,7 @@
 Audience: Developers and integrators (web, mobile, scripts).
 Status: active.
 Applies to: TPF Workbench Symfony backend with the `entry-form-list` and `data-view` styles (migration `Version20261113120844`).
-Last verified: 2026-12-16 (`record_id` in rows, routes, URL state and file URLs is the public id; list history items hide integer user ids, `job_id` and `membership_ref`; D313).
+Last verified: 2026-12-18 (a refused write names the record by its public id, D327); 2026-12-16 (`record_id` in rows, routes, URL state and file URLs is the public id; list history items hide integer user ids, `job_id` and `membership_ref`; D313).
 Source of truth: `FormListController`, `PageController`, `FormController`, `App\Service\CMS\FormList\*`, and the JSON schemas `config/schemas/api/v1/common/_form_list_state.json`, `_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`.
 
 A list shows the records of a form with search, sort, filters and paging. The
@@ -234,7 +234,7 @@ permission, is validated against the current form and files with the same rules 
 ordinary save (an old value the input refuses today, a required input the restore would
 empty, a file that is gone), and applies only fields the caller can see. A restore that
 cannot be applied whole answers
-`422 restore_blocked` with `blockers [{field_key, field_label, language_id, reason, detail}]`
+`422 restore_blocked` with `record_id` (the public id), `from_version` and `blockers [{field_key, field_label, language_id, reason, detail}]`
 where `reason` is `field_missing`, `language_missing`, `file_unavailable` or
 `invalid_value`; nothing is applied. Deleted records are not restorable.
 
@@ -259,7 +259,7 @@ Envelope `{status, message, data, error?}`; `data.reason` is machine readable.
 | 401 | `login_required` | a guest on an own-entries list, on history, or on a page that is not open (every list route) |
 | 403 | `operation_disabled`, `history_disabled` | the operation is not offered |
 | 404 | `unknown_action` | page or section not accessible or not on that page; record, version, file or action not found; wrong table, another owner, outside the fixed filter, deleted and missing look the same |
-| 409 | `stale_version`, `action_not_available` | the record changed since it was read; the action's condition no longer holds. `data` carries `record_id`, `expected_version`, `current_version` for `stale_version` |
+| 409 | `stale_version`, `action_not_available` | the record changed since it was read; the action's condition no longer holds. `data` carries `record_id` (the public id), `expected_version`, `current_version` for `stale_version` |
 | 422 | `invalid_form_data`, `restore_blocked` | a value that breaks the rules of its input (`errors [{field, key, rule, message}]`); a restore that cannot be applied whole; also a bundle import whose list does not fit its data |
 | 500 | `invalid_list_config` | a stored configuration that is not valid (the cause is logged, not sent) |
 

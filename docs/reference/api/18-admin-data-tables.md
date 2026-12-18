@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-16 (table and column history routes, journal kinds `data_table` and `data_column`, D319; `GET /admin/data` pages, sorts and filters on the server; each row carries `public_id`, D322); 2026-12-08 (the table list and the rows of the Data browser are read by `DataBrowserReader`, the column admin is `DataColumnAdminService`, and the export files are built by `DataTableExportService`, after the split of `AdminDataController`, `DataService` and `DataTableService`); 2026-11-26.
+Last verified: 2026-12-18 (a refused write names the record by its public id, D327; `q` server search on `GET /admin/data`, D328); 2026-12-16 (table and column history routes, journal kinds `data_table` and `data_column`, D319; `GET /admin/data` pages, sorts and filters on the server; each row carries `public_id`, D322); 2026-12-08 (the table list and the rows of the Data browser are read by `DataBrowserReader`, the column admin is `DataColumnAdminService`, and the export files are built by `DataTableExportService`, after the split of `AdminDataController`, `DataService` and `DataTableService`); 2026-11-26.
 Source of truth: `App\Controller\Api\V1\Admin\AdminDataController`, `App\Controller\Api\V1\Admin\AdminDataHistoryController`, `App\Service\CMS\Admin\DataBrowserReader`, `App\Service\CMS\Admin\DataTableExportService`, `App\Service\CMS\DataColumnAdminService`, the request schemas under `config/schemas/api/v1/requests/admin/`, and the `api_routes` rows seeded by `migrations/Version20260603092955.php`, `migrations/Version20260626121351.php` and `migrations/Version20260629074552.php`. Table and column history routes are in `Version20261216164519.php`.
 
 ## Overview
@@ -132,6 +132,7 @@ carries `deleted_at`.
 | `sort` | string | `record_id` | A column key, `entry_date` or `record_id` |
 | `direction` | string | `desc` | `asc` or `desc` |
 | `filter` | string | _none_ | URL-encoded JSON group in the list's shape; a group that does not parse is `400 data_config_filter_invalid` |
+| `q` | string | _none_ | Server search: 2 to 100 characters, case-insensitive substring over the first 20 live columns by `field_key`; outside that length is `400 request_invalid`; combines with `filter` |
 
 The data browser is an analysis read: records of test users and excluded records are left out unless asked for
 (`1`, `true`, `yes` or `on`), and every row carries the marks `_is_test`, `_excluded_at` and `_excluded_reason`.
@@ -328,7 +329,8 @@ and `.../include` (contract C12)
 Marks a record as excluded from analysis, or takes the mark off. The record stays visible to its owner and on the
 pages; the data browser and the exports leave it out unless `include_excluded=1`. Both write a record revision
 (operation `exclude` / `include`) and need the update grant on the table. A record that is excluded already
-answers `409` with `data.code` = `already_excluded`, one that is not excluded `not_excluded`. Returns
+answers `409` with `data.code` = `already_excluded`, one that is not excluded `not_excluded`; `data.record_id` is the public id, as in every
+refused write of a record (`stale_version`, `restore_blocked`). Returns
 `{ "data": { "table_id": 12, "record_id": 7, "version": 5, "excluded": true, "excluded_at": "2026-11-28T10:00:00+00:00", "excluded_reason": "pilot run" } }`
 ([schema](../../../config/schemas/api/v1/responses/admin/data/record_exclusion.json)).
 

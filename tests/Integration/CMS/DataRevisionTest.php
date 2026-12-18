@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Entity\DataRow;
 use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Repository\LookupCodeSql;
@@ -122,7 +123,7 @@ final class DataRevisionTest extends QaKernelTestCase
             self::assertSame('stale_version', $data['reason']);
             self::assertSame(1, $data['expected_version']);
             self::assertSame(2, $data['current_version']);
-            self::assertSame($recordId, $data['record_id']);
+            self::assertSame($this->em->getRepository(DataRow::class)->findPublicIdById($recordId), $data['record_id']);
         }
 
         self::assertSame(2, $this->versionOf($recordId), 'The version did not move.');

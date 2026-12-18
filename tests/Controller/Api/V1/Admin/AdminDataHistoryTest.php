@@ -83,6 +83,14 @@ final class AdminDataHistoryTest extends QaWebTestCase
         $dryData = self::asArray($dry['data'] ?? null);
         self::assertTrue($dryData['dry_run'] ?? false);
 
+        // The clients read a refused restore only when it names the record by its public id.
+        $stale = $this->jsonRequest('POST', $base . '/restore', ['version' => 1, 'expected_version' => $beforeVersion + 5, 'dry_run' => false], $admin);
+        self::assertSame(409, $stale['status'] ?? null, json_encode($stale) ?: '');
+        self::assertSame(
+            ['reason' => 'stale_version', 'record_id' => $this->publicIdOfRecord($w['record']), 'expected_version' => $beforeVersion + 5, 'current_version' => $beforeVersion],
+            self::asArray($stale['data'] ?? null),
+        );
+
         $restore = $this->jsonRequest('POST', $base . '/restore', [
             'version' => 1,
             'expected_version' => $beforeVersion,

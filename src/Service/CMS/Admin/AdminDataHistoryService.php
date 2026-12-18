@@ -106,7 +106,7 @@ class AdminDataHistoryService extends BaseService
                 'expected_version_required',
                 'The version of the entry you are changing is required (expected_version).',
                 Response::HTTP_BAD_REQUEST,
-                ['reason' => 'expected_version_required', 'record_id' => $recordId],
+                ['reason' => 'expected_version_required'],
             );
         }
 

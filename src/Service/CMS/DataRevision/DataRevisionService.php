@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\DataRevision;
 
 use App\Exception\ServiceException;
+use App\Repository\DataRowRepository;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -73,6 +74,7 @@ final class DataRevisionService extends BaseService
         private readonly RecordRevisionAdapter $adapter,
         private readonly RevisionTraceResolver $traces,
         private readonly ClockInterface $clock,
+        private readonly DataRowRepository $rows,
     ) {
     }
 
@@ -126,7 +128,7 @@ final class DataRevisionService extends BaseService
                 'expected_version_required',
                 'The version of the entry you are changing is required (expected_version).',
                 Response::HTTP_BAD_REQUEST,
-                ['reason' => 'expected_version_required', 'record_id' => $recordId],
+                ['reason' => 'expected_version_required', 'record_id' => $this->rows->findPublicIdById($recordId)],
             );
         }
         if ($expectedVersion === null || $expectedVersion === $currentVersion) {
@@ -555,6 +557,7 @@ final class DataRevisionService extends BaseService
         return $version > 0 ? MembershipRevisionAdapter::refOf($ownerUserId, $version) : null;
     }
 
+    /** The refusal names the record by its public id: clients read it, also a participant's (D327). */
     private function conflict(int $recordId, int $expectedVersion, int $currentVersion): ServiceException
     {
         return ServiceException::withText(
@@ -563,7 +566,7 @@ final class DataRevisionService extends BaseService
             Response::HTTP_CONFLICT,
             [
                 'reason' => 'stale_version',
-                'record_id' => $recordId,
+                'record_id' => $this->rows->findPublicIdById($recordId),
                 'expected_version' => $expectedVersion,
                 'current_version' => $currentVersion,
             ],

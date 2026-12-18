@@ -72,6 +72,7 @@ final class FormListQuickActionTest extends QaWebTestCase
 
         self::assertSame(409, $envelope['status'] ?? null);
         self::assertSame('stale_version', $this->at($envelope, 'data')['reason'] ?? null);
+        self::assertSame($this->publicIdOfRecord($mine), $this->at($envelope, 'data')['record_id'] ?? null);
         self::assertSame($before, $this->snapshot($mine, $watcher), 'A refused action leaves the record, its history and the jobs as they were.');
     }
 

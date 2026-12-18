@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (optional `prompt` on submit and update stores `prompt_ref`, F421); 2026-12-16 (`record_id` and `on_behalf_of` are public ids; file routes take the record public id; D313); 2026-12-04 (the section value `record_version` is `{content}`, the retired field `meta` is gone); the rest 2026-11-28.
+Last verified: 2026-12-18 (a refused write names the record by its public id, D327); 2026-12-17 (optional `prompt` on submit and update stores `prompt_ref`, F421); 2026-12-16 (`record_id` and `on_behalf_of` are public ids; file routes take the record public id; D313); 2026-12-04 (the section value `record_version` is `{content}`, the retired field `meta` is gone); the rest 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (form storage keys resolved by `App\Service\CMS\DataColumnService`).
 
 ## Overview
@@ -126,7 +126,7 @@ value that is not a whole number of at least 1 (also as multipart text: digits o
 sign, no leading zero), answers `400 expected_version_required` / `invalid_expected_version`
 before anything is stored, uploaded or scheduled. When the stored version differs the
 request answers `409` with `data: {reason: "stale_version", record_id, expected_version, current_version}`
-and nothing is written. Clients always send it ([22-form-lists.md](22-form-lists.md)).
+(`record_id` is the public id) and nothing is written. Clients always send it ([22-form-lists.md](22-form-lists.md)).
 
 Where a client gets the version for the classic record styles (no list state around them):
 the page payload says it, read when the page is built, so it goes with the record the page

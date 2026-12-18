@@ -331,7 +331,7 @@ class FormInputValidator
     /**
      * @throws ServiceException 422 `restore_blocked` with the blockers; nothing has been written
      */
-    public function assertRestorable(EffectiveForm $form, RestorePlan $plan): void
+    public function assertRestorable(EffectiveForm $form, RestorePlan $plan, string $recordPublicId): void
     {
         $blockers = $this->restoreBlockers($form, $plan);
         if ($blockers !== []) {
@@ -339,7 +339,7 @@ class FormInputValidator
                 'restore_blocked',
                 'server.form_list.restore_blocked',
                 Response::HTTP_UNPROCESSABLE_ENTITY,
-                ['reason' => 'restore_blocked', 'record_id' => $plan->recordId, 'from_version' => $plan->fromVersion, 'blockers' => $blockers],
+                ['reason' => 'restore_blocked', 'record_id' => $recordPublicId, 'from_version' => $plan->fromVersion, 'blockers' => $blockers],
                 ['version' => $plan->fromVersion],
             );
         }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Entity\DataRow;
 use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Repository\LookupCodeSql;
@@ -249,6 +250,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
             $data = $e->getData();
             self::assertIsArray($data);
             self::assertSame('restore_blocked', $data['reason']);
+            self::assertSame($this->em->getRepository(DataRow::class)->findPublicIdById($recordId), $data['record_id']);
             self::assertIsArray($data['blockers']);
             self::assertCount(3, $data['blockers']);
         }

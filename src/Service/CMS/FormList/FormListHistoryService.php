@@ -161,7 +161,7 @@ class FormListHistoryService extends BaseService
                 LookupService::DATA_REVISION_SOURCES_FORM,
                 $expectedVersion,
                 $this->boundary->guard($ctx),
-                $form === null ? null : fn (RestorePlan $plan) => $this->validator->assertRestorable($form, $plan),
+                $form === null ? null : fn (RestorePlan $plan) => $this->validator->assertRestorable($form, $plan, $recordPublicId),
             ),
         );
 
