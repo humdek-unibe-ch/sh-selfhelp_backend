@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The data source preview reads the first 25 records the page would read, with sample route values; a caller without the delete right sees only records of people in their groups (D332)
+- `GET /admin/data/tables/{tableName}/columns` names each column's `valueType` (F721)
+- `GET /admin/activity/settings/history` reads the history of the activity settings with `admin.activity.read` (D319)
+- The German profile has German texts for the activity switch (F720)
+- A registration code that belongs to a user counts as used in the list, the filter, the statistics and the export (F714)
 - The login token, the login and user-data answers and the personal live topics name the signed-in person by public id (UUID v4); the token claim id_users and the ids in impersonation-status are gone (D329)
 - CMS apps and templates use `data-view` (list + one-record) and `entry-form-list` only; removed styles `entry-list`, `entry-record`, `entry-table`, `entry-record-delete`, `entry-record-form`, `data-container` (`Version20261216090000`)
 - A list column without a header text is named after its input; a saved record no longer rebuilds the cached page of a list; the Events template shows the location on its detail page
