@@ -49,9 +49,7 @@ final class ActivityPolicy
 
     public function pageTracked(int $pageId, ActivitySettings $settings): bool
     {
-        $named = in_array($pageId, $settings->pages, true);
-
-        return $settings->pagesMode === ActivitySettings::PAGES_ONLY_SELECTED ? $named : !$named;
+        return $settings->tracksPage($pageId);
     }
 
     private function share(User $user, string $choice): bool

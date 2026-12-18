@@ -119,7 +119,7 @@ final class ScheduledJobFactory
             ];
         }
 
-        $job = new ScheduledJob(new \DateTimeImmutable('now'));
+        $job = new ScheduledJob(new \DateTimeImmutable('now'), \App\Service\Core\PublicId::generate());
         $job->setUser($user);
         $job->setJobType($this->lookup(LookupService::JOB_TYPES, $jobTypeCode));
         $job->setStatus($this->lookup(LookupService::SCHEDULED_JOBS_STATUS, $statusCode));

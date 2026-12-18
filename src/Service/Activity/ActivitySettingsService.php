@@ -168,7 +168,7 @@ class ActivitySettingsService extends BaseService
                 'id' => $pageId,
                 'keyword' => $keyword,
                 'title' => $title,
-                'tracked' => $this->pageIsTracked($pageId, $settings),
+                'tracked' => $settings->tracksPage($pageId),
             ];
         }
 
@@ -180,13 +180,6 @@ class ActivitySettingsService extends BaseService
         $page = $this->pageRepository->findOneBy(['keyword' => ActivitySettings::PAGE_KEYWORD]);
 
         return $page instanceof Page ? $page : null;
-    }
-
-    private function pageIsTracked(int $pageId, ActivitySettings $settings): bool
-    {
-        $named = in_array($pageId, $settings->pages, true);
-
-        return $settings->pagesMode === ActivitySettings::PAGES_ONLY_SELECTED ? $named : !$named;
     }
 
     private function writeChanged(int $pageId, ActivitySettings $before, ActivitySettings $after): void

@@ -201,11 +201,11 @@ class ScheduledJob
     #[ORM\Column(name: 'redacted_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $redactedAt = null;
 
-    public function __construct(\DateTimeImmutable $now)
+    public function __construct(\DateTimeImmutable $now, string $publicId)
     {
         $this->dateCreate = \DateTime::createFromInterface($now);
         $this->recipients = new ArrayCollection();
-        $this->publicId = self::newPublicId();
+        $this->publicId = $publicId;
     }
 
     public function getPublicId(): string
@@ -513,27 +513,6 @@ class ScheduledJob
     {
         $this->recipients->removeElement($recipient);
         return $this;
-    }
-
-    /**
-     * Same UUID v4 as `PublicId::generate()`. The entity layer may not import
-     * that service class (rule 1.4b, Deptrac).
-     */
-    private static function newPublicId(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        $hex = bin2hex($bytes);
-
-        return sprintf(
-            '%s-%s-%s-%s-%s',
-            substr($hex, 0, 8),
-            substr($hex, 8, 4),
-            substr($hex, 12, 4),
-            substr($hex, 16, 4),
-            substr($hex, 20, 12)
-        );
     }
 
 }

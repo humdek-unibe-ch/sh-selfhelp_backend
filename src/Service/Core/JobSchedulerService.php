@@ -368,7 +368,7 @@ class JobSchedulerService extends BaseService
 
         $dateToBeExecuted = $jobData['date_to_be_executed'] ?? null;
 
-        $scheduledJob = new ScheduledJob(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
+        $scheduledJob = new ScheduledJob(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), PublicId::generate());
         $scheduledJob->setUser($user);
         $scheduledJob->setJobType($jobType);
         $scheduledJob->setStatus($status);

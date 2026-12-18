@@ -164,6 +164,13 @@ final readonly class ActivitySettings
         return new self($enabled, $pageTime, $clicks, $audience, $choice, $pagesMode, $pages, $retention);
     }
 
+    public function tracksPage(int $pageId): bool
+    {
+        $named = in_array($pageId, $this->pages, true);
+
+        return $this->pagesMode === self::PAGES_ONLY_SELECTED ? $named : !$named;
+    }
+
     /**
      * @return list<int>
      */
