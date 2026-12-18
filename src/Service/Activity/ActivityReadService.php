@@ -56,6 +56,14 @@ final class ActivityReadService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function settingsHistory(int $page, int $pageSize): array
+    {
+        return $this->settings->history($page, $pageSize);
+    }
+
+    /**
      * @param array<string, mixed> $query
      *
      * @return array{events: list<array<string, mixed>>, pagination: array<string, int|bool>}

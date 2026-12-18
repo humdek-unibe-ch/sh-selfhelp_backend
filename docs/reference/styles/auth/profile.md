@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: TPF Workbench (self-service account management, `@tpfwb/shared`, frontend renderer).
-Last verified: 2026-12-17 (`activity_share_label`, `activity_share_description`; D321); 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-05.
+Last verified: 2026-12-18 (German profile texts of the activity switch, F720); 2026-12-17 (`activity_share_label`, `activity_share_description`; D321); 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-05.
 Source of truth: `IProfileStyle` in `@tpfwb/shared`, `ProfileStyle.tsx`, `App\Service\Auth\ProfileService`, and `App\Controller\Api\V1\Auth\ProfileController`.
 
 ## Summary
@@ -100,13 +100,16 @@ through `PUT /auth/user/communication-preferences`
 
 ### Activity share
 
-`activity_share_label` (default English "Share my activity with the study team")
+`activity_share_label` (default English "Share my activity with the study team";
+German `de-CH` "Meine Aktivität mit dem Studienteam teilen")
 and `activity_share_description` (default English "Which pages you open and how
-long you stay. You can change this at any time."). Both are translatable `text`
-fields linked to `profile`, seeded on `profile-sys-profile`. The preference is
-saved through `PUT /auth/user/activity-preference`
-(`ProfileService::setActivityChoice`). The layers that decide whether a switch is
-shown are in [activity-tracking.md](../../../developer/activity-tracking.md).
+long you stay. You can change this at any time."; German `de-CH` "Welche Seiten
+Sie öffnen und wie lange Sie dort bleiben. Sie können das jederzeit ändern.").
+Both are translatable `text` fields linked to `profile`, seeded on
+`profile-sys-profile`. The preference is saved through
+`PUT /auth/user/activity-preference` (`ProfileService::setActivityChoice`).
+The layers that decide whether a switch is shown are in
+[activity-tracking.md](../../../developer/activity-tracking.md).
 
 ### Delete account
 

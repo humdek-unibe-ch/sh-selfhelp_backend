@@ -63,6 +63,7 @@ final class Version20261217075246 extends AbstractMigration
         ['auth_user_activity_preference_update', '/auth/user/activity-preference', 'Auth\ProfileController::updateActivityPreference', 'PUT', null, 1, []],
         ['admin_activity_settings_get', '/admin/activity/settings', 'Admin\AdminActivityController::getSettings', 'GET', null, 0, ['admin.activity.read']],
         ['admin_activity_settings_update', '/admin/activity/settings', 'Admin\AdminActivityController::updateSettings', 'PUT', null, 0, ['admin.activity.update']],
+        ['admin_activity_settings_history', '/admin/activity/settings/history', 'Admin\AdminActivityController::getSettingsHistory', 'GET', null, 0, ['admin.activity.read']],
         ['admin_activity_events', '/admin/activity/events', 'Admin\AdminActivityController::listEvents', 'GET', null, 0, ['admin.activity.read']],
         ['admin_activity_export', '/admin/activity/export', 'Admin\AdminActivityController::export', 'GET', null, 0, ['admin.activity.read']],
     ];
@@ -217,10 +218,10 @@ final class Version20261217075246 extends AbstractMigration
     private function seedProfileActivityFields(): void
     {
         $fields = [
-            ['activity_share_label', 'text', 'Share my activity with the study team', 'Label of the activity share switch on the profile.'],
-            ['activity_share_description', 'text', 'Which pages you open and how long you stay. You can change this at any time.', 'Help under the activity share switch on the profile.'],
+            ['activity_share_label', 'text', 'Share my activity with the study team', 'Label of the activity share switch on the profile.', 'Meine Aktivität mit dem Studienteam teilen'],
+            ['activity_share_description', 'text', 'Which pages you open and how long you stay. You can change this at any time.', 'Help under the activity share switch on the profile.', 'Welche Seiten Sie öffnen und wie lange Sie dort bleiben. Sie können das jederzeit ändern.'],
         ];
-        foreach ($fields as [$name, $type, $default, $help]) {
+        foreach ($fields as [$name, $type, $default, $help, $german]) {
             $this->addSql(
                 'INSERT INTO fields (name, id_field_types, translatable, config) SELECT ?, ft.id, 1, NULL FROM field_types ft '
                 . 'WHERE ft.name = ? AND NOT EXISTS (SELECT 1 FROM fields x WHERE x.name = ?) LIMIT 1',
@@ -239,6 +240,15 @@ final class Version20261217075246 extends AbstractMigration
                 . "WHERE sec.name = 'profile-sys-profile' AND NOT EXISTS ("
                 . 'SELECT 1 FROM texts x WHERE x.id_text_owner_kinds = k.id AND x.owner_id = sec.id AND x.text_key = ? AND x.id_languages = l.id)',
                 [$name, $default, $name],
+            );
+            $this->addSql(
+                'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) '
+                . 'SELECT k.id, sec.id, ?, l.id, ?, UTC_TIMESTAMP() FROM sections sec '
+                . "INNER JOIN lookups k ON k.type_code = 'textOwnerKinds' AND k.lookup_code = 'section' "
+                . "INNER JOIN languages l ON l.locale = 'de-CH' "
+                . "WHERE sec.name = 'profile-sys-profile' AND NOT EXISTS ("
+                . 'SELECT 1 FROM texts x WHERE x.id_text_owner_kinds = k.id AND x.owner_id = sec.id AND x.text_key = ? AND x.id_languages = l.id)',
+                [$name, $german, $name],
             );
         }
     }

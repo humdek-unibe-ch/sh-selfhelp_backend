@@ -8,8 +8,8 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (ingest, preference, settings, list, export; D321, D323).
-Source of truth: `src/Controller/Api/V1/Frontend/ActivityController.php`, `src/Controller/Api/V1/Admin/AdminActivityController.php`, `src/Controller/Api/V1/Auth/ProfileController.php`, `src/Service/Activity/`, `config/schemas/api/v1/requests/frontend/activity_events.json`, `config/schemas/api/v1/requests/admin/activity_settings_update.json`, `config/schemas/api/v1/responses/frontend/activity_events.json`, `config/schemas/api/v1/responses/admin/activity/`, `config/schemas/api/v1/responses/auth/activity.json`.
+Last verified: 2026-12-18 (history of the activity settings, D319); 2026-12-17 (ingest, preference, settings, list, export; D321, D323).
+Source of truth: `src/Controller/Api/V1/Frontend/ActivityController.php`, `src/Controller/Api/V1/Admin/AdminActivityController.php`, `src/Controller/Api/V1/Auth/ProfileController.php`, `src/Service/Activity/`, `config/schemas/api/v1/requests/frontend/activity_events.json`, `config/schemas/api/v1/requests/admin/activity_settings_update.json`, `config/schemas/api/v1/responses/frontend/activity_events.json`, `config/schemas/api/v1/responses/admin/activity/`, `config/schemas/api/v1/responses/admin/revision_history.json`, `config/schemas/api/v1/responses/auth/activity.json`.
 
 The layers, what is stored, and the researcher warning are in [activity-tracking.md](../../developer/activity-tracking.md). User-data `activity` and the preference route are also in [02-user-profile.md](02-user-profile.md).
 
@@ -57,10 +57,11 @@ Answer `data`: `{ "accepted": <int>, "dropped": <int> }`. A 2xx settles the batc
 | --- | --- | --- | --- |
 | `GET /cms-api/v1/admin/activity/settings` | `admin.activity.read` | — | the eight settings plus `pages` |
 | `PUT /cms-api/v1/admin/activity/settings` | `admin.activity.update` | any subset of the eight settings ([schema](../../../config/schemas/api/v1/requests/admin/activity_settings_update.json)) | as GET |
+| `GET /cms-api/v1/admin/activity/settings/history` | `admin.activity.read` | query `page`, `page_size` | journal kind `settings_page` of the activity settings page ([schema](../../../config/schemas/api/v1/responses/admin/revision_history.json)) |
 
 Settings keys: `activity_enabled`, `activity_track_page_time`, `activity_track_clicks` (booleans on the wire), `activity_audience` (`all_users` or `tracked_groups`), `activity_personal_choice` (`none`, `opt_in`, `opt_out`), `activity_pages_mode` (`all_except`, `only_selected`), `activity_pages` (list of page ids), `activity_retention_days` (integer ≥ 0). `pages` lists every live content page the caller may read: `{ "id", "keyword", "title", "tracked" }`. `tracked` is whether layer 4 currently tracks that page.
 
-An empty PUT body is `400 request_invalid`. Missing settings page: `404 activity_settings_not_found`.
+An empty PUT body is `400 request_invalid`. Missing settings page: `404 activity_settings_not_found`, on GET, PUT and the history route alike.
 
 ## Admin list and export
 

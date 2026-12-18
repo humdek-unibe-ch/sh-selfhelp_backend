@@ -164,6 +164,31 @@ final class AdminActivityReadTest extends QaWebTestCase
         ], (int) $admin->getId());
     }
 
+    public function testSettingsHistory(): void
+    {
+        $roles = new RoleFactory($this->em);
+        $role = $roles->createRole('qa_activity_history');
+        $roles->grantPermission($role, 'admin.activity.read');
+        $caller = $this->users()->createUser('qa.activity.history@tpfwb.test', 'qa_activity_history', [], [$role]);
+
+        $adminToken = $this->loginAsQaAdmin();
+        $saved = $this->jsonRequest('PUT', '/cms-api/v1/admin/activity/settings', [
+            'activity_retention_days' => 100,
+        ], $adminToken);
+        self::assertSame(200, $saved['status'] ?? null);
+
+        $token = $this->loginAs((string) $caller->getEmail());
+        $envelope = $this->jsonRequest('GET', '/cms-api/v1/admin/activity/settings/history?page=1&page_size=20', null, $token);
+        self::assertSame(200, $envelope['status'] ?? null);
+        $data = self::asArray($envelope['data'] ?? null);
+        self::assertGreaterThanOrEqual(1, self::coerceInt($data['total'] ?? 0));
+        $items = self::asList($data['items'] ?? null);
+        self::assertNotSame([], $items);
+        $first = self::asArray($items[0]);
+        $actor = self::asArray($first['actor'] ?? null);
+        self::assertSame('QA Admin', $actor['name'] ?? null);
+    }
+
     private function users(): UserFactory
     {
         return new UserFactory(

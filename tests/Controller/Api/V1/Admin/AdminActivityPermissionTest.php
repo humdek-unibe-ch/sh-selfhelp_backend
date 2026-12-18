@@ -42,4 +42,9 @@ final class AdminActivityPermissionTest extends QaWebTestCase
     {
         $this->assertForbiddenForNonAdmins('GET', '/cms-api/v1/admin/activity/export');
     }
+
+    public function testSettingsHistoryIsForbiddenForNonAdmins(): void
+    {
+        $this->assertForbiddenForNonAdmins('GET', '/cms-api/v1/admin/activity/settings/history');
+    }
 }

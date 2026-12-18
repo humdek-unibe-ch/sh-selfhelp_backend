@@ -119,6 +119,7 @@ Routes:
 - `GET /admin/activity/events`
 - `GET /admin/activity/export`
 - `GET /admin/activity/settings`
+- `GET /admin/activity/settings/history`
 
 Screens:
 

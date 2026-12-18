@@ -78,6 +78,27 @@ class AdminActivityController extends AbstractController
     }
 
     /**
+     * @route /admin/activity/settings/history
+     * @method GET
+     */
+    public function getSettingsHistory(Request $request): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->activity->settingsHistory(
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
      * @route /admin/activity/events
      * @method GET
      */

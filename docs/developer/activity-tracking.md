@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers, technical operators, and researchers who plan a study.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-17 (five layers, ingest, admin read, retention, erase; D321, D323, F694, F421).
+Last verified: 2026-12-18 (history of the activity settings, D319; German profile texts, F720); 2026-12-17 (five layers, ingest, admin read, retention, erase; D321, D323, F694, F421).
 Source of truth: `src/Service/Activity/`, `src/Controller/Api/V1/Frontend/ActivityController.php`, `src/Controller/Api/V1/Admin/AdminActivityController.php`, `src/Controller/Api/V1/Auth/ProfileController.php`, `src/Service/Auth/UserDataService.php`, `src/Service/CMS/Frontend/PageService.php`, `src/Service/Core/UserDataCleanerService.php`, `migrations/Version20261217075246.php`.
 
 Web and the mobile app can report which pages a signed-in participant opened, how long those pages stayed visible, and completed clicks on sections marked for click tracking. The server stores an event only when every layer below allows it. Guests are never tracked.
@@ -49,7 +49,7 @@ A page payload adds, next to `sync` and after the page cache:
 
 `track` is true only when `tracked` is true, layer 4 allows that page, and the published version is served. An editor preview (`page_ref` ending `@draft`) always has `track` false. The page payload carries `track_clicks: true` on a section only when that section is marked and click tracking is on for this caller. Anything that differs per caller is added after the cache read.
 
-`PUT /cms-api/v1/auth/user/activity-preference` with `{ "share": true|false }` writes `users.activity_choice` (`1` or `0`) through the `user` journal kind and returns the same `activity` object. The profile style fields `activity_share_label` and `activity_share_description` hold the switch copy (defaults: "Share my activity with the study team" and "Which pages you open and how long you stay. You can change this at any time.").
+`PUT /cms-api/v1/auth/user/activity-preference` with `{ "share": true|false }` writes `users.activity_choice` (`1` or `0`) through the `user` journal kind and returns the same `activity` object. The profile style fields `activity_share_label` and `activity_share_description` hold the switch copy (English defaults: "Share my activity with the study team" and "Which pages you open and how long you stay. You can change this at any time."; German `de-CH`: "Meine Aktivität mit dem Studienteam teilen" and "Welche Seiten Sie öffnen und wie lange Sie dort bleiben. Sie können das jederzeit ändern.").
 
 Saving activity settings invalidates the `cms_preferences` and user-data caches and sends the change-notice tag `activity` on `sync/public`. Clients read user data and the open page again on that tag. See [31-live-sync-change-notices.md](31-live-sync-change-notices.md).
 
@@ -107,7 +107,7 @@ The request log stores no body of this call (`BODY_NOT_LOGGED_ROUTES`; `request_
 
 ## Admin read, timeline, retention, erase
 
-`admin.activity.read` opens `GET /admin/activity/settings`, `GET /admin/activity/events` and `GET /admin/activity/export`. `admin.activity.update` writes settings (update implies read). Routes: [activity.md](../reference/api/activity.md).
+`admin.activity.read` opens `GET /admin/activity/settings`, `GET /admin/activity/settings/history`, `GET /admin/activity/events` and `GET /admin/activity/export`. The history route reads the journal kind `settings_page` of the activity settings page; a missing page is `404 activity_settings_not_found`. `admin.activity.update` writes settings (update implies read). Routes: [activity.md](../reference/api/activity.md).
 
 The event list and the CSV include only users the caller may read: a superuser sees every user with `id_status > 0`; anyone else sees users in a group where the caller's role has `crud_permissions > 0`. `include_test` defaults to off. A `user_id` outside that scope returns an empty page. The CSV header is `event_id,user_public_id,kind,client_type,client_version,page_keyword,page_ref,section_id,started_at,ended_at,visible_ms,job_id,is_test`. Times are ISO 8601 UTC.
 

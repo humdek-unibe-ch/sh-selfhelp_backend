@@ -231,6 +231,17 @@
       ]
     },
     {
+      "name": "admin_activity_settings_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/activity/settings/history",
+      "is_public": false,
+      "permissions": [
+        "admin.activity.read"
+      ]
+    },
+    {
       "name": "admin_ai_section_prompt_template_get",
       "methods": [
         "GET"

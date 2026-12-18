@@ -25,7 +25,8 @@ final class Version20261217075246RoundTripTest extends MigrationRoundTripTestCas
         . "'activity_audience','activity_personal_choice','activity_pages_mode','activity_pages','activity_retention_days'";
 
     private const ROUTES = "'activity_events_ingest','auth_user_activity_preference_update',"
-        . "'admin_activity_settings_get','admin_activity_settings_update','admin_activity_events','admin_activity_export'";
+        . "'admin_activity_settings_get','admin_activity_settings_update','admin_activity_settings_history',"
+        . "'admin_activity_events','admin_activity_export'";
 
     public function testActivityMigrationRoundTrip(): void
     {
@@ -78,7 +79,24 @@ final class Version20261217075246RoundTripTest extends MigrationRoundTripTestCas
             ),
         );
         self::assertSame(2, $this->queryInt("SELECT COUNT(*) FROM permissions WHERE name IN ('admin.activity.read', 'admin.activity.update')"));
-        self::assertSame(6, $this->queryInt('SELECT COUNT(*) FROM api_routes WHERE route_name IN (' . self::ROUTES . ')'));
+        self::assertSame(7, $this->queryInt('SELECT COUNT(*) FROM api_routes WHERE route_name IN (' . self::ROUTES . ')'));
+        self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM api_routes WHERE route_name = 'admin_activity_settings_history'"));
+        self::assertSame(1, $this->queryInt(
+            "SELECT COUNT(*) FROM texts t
+             INNER JOIN sections sec ON sec.id = t.owner_id
+             INNER JOIN lookups k ON k.id = t.id_text_owner_kinds AND k.type_code = 'textOwnerKinds' AND k.lookup_code = 'section'
+             INNER JOIN languages l ON l.id = t.id_languages AND l.locale = 'de-CH'
+             WHERE sec.name = 'profile-sys-profile' AND t.text_key = 'activity_share_label'
+               AND t.content = 'Meine Aktivität mit dem Studienteam teilen'",
+        ));
+        self::assertSame(1, $this->queryInt(
+            "SELECT COUNT(*) FROM texts t
+             INNER JOIN sections sec ON sec.id = t.owner_id
+             INNER JOIN lookups k ON k.id = t.id_text_owner_kinds AND k.type_code = 'textOwnerKinds' AND k.lookup_code = 'section'
+             INNER JOIN languages l ON l.id = t.id_languages AND l.locale = 'de-CH'
+             WHERE sec.name = 'profile-sys-profile' AND t.text_key = 'activity_share_description'
+               AND t.content = 'Welche Seiten Sie öffnen und wie lange Sie dort bleiben. Sie können das jederzeit ändern.'",
+        ));
         self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM api_routes WHERE route_name = 'activity_events_ingest' AND is_public = 1 AND path = '/activity/events'"));
         self::assertSame(1, $this->queryInt(
             "SELECT COUNT(*) FROM fields f

@@ -21,6 +21,7 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Revision\Kind\SettingsPageRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
 use App\Service\Revision\RevisionRecorder;
 use App\Service\Revision\RevisionWrite;
 use App\Service\Security\DataAccessSecurityService;
@@ -49,6 +50,7 @@ class ActivitySettingsService extends BaseService
         private readonly LookupService $lookupService,
         private readonly PageTextReader $pageTexts,
         private readonly TranslationResolver $translations,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -123,6 +125,23 @@ class ActivitySettingsService extends BaseService
         $this->notices->activitySettingsChanged();
 
         return $this->current();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function history(int $page, int $pageSize): array
+    {
+        $settingsPage = $this->settingsPage();
+        if ($settingsPage === null) {
+            throw ServiceException::withText(
+                'activity_settings_not_found',
+                'Activity settings page not found',
+                Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        return $this->revisionHistory->page(SettingsPageRevisionAdapter::KIND, (int) $settingsPage->getId(), $page, $pageSize);
     }
 
     /**
