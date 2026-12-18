@@ -60,6 +60,11 @@ final class TwoFactorChallengeTest extends QaWebTestCase
         $accessToken = $verify['access_token'];
         self::assertIsString($accessToken);
         self::assertNotSame('', $accessToken);
+
+        $user = $this->em()->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_USER_EMAIL]);
+        self::assertInstanceOf(User::class, $user);
+        self::assertIsArray($verify['user'] ?? null);
+        self::assertSame($user->getPublicId(), $verify['user']['id'] ?? null);
     }
 
     public function testAUsedChallengeIs401(): void

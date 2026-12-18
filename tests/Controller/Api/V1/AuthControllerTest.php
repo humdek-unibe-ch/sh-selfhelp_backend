@@ -333,6 +333,10 @@ final class AuthControllerTest extends QaWebTestCase
         self::assertIsArray($data['user']);
         self::assertIsInt($data['user']['language_id'] ?? null, 'user.language_id must be an int');
         self::assertIsString($data['user']['language_locale'] ?? null, 'user.language_locale must be a string');
+
+        $admin = $this->service(EntityManagerInterface::class)->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
+        self::assertInstanceOf(User::class, $admin);
+        self::assertSame($admin->getPublicId(), $data['user']['id'] ?? null);
     }
 
     public function testSetUserLanguageUpdatesThePreference(): void

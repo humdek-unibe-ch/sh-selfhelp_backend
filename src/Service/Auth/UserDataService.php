@@ -62,7 +62,7 @@ class UserDataService
      */
     public function getUserData(User $user): array
     {
-        $cacheKey = 'user_data_' . $user->getId();
+        $cacheKey = 'user_data_v2_' . $user->getId();
 
         // Fetch user with roles and groups to build entity scopes
         $user = $this->entityManager->getRepository(User::class)->find($user->getId()) ?? $user;
@@ -84,7 +84,7 @@ class UserDataService
 
         $data = $cacheBuilder->getList($cacheKey, function () use ($user) {
             return [
-                'id' => $user->getId(),
+                'id' => $user->getPublicId(),
                 'email' => $user->getEmail(),
                 'name' => $user->getName(),
                 'user_name' => $user->getUserName(),

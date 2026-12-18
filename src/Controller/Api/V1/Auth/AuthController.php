@@ -151,7 +151,7 @@ class AuthController extends AbstractController
                 'access_token' => $token,
                 'refresh_token' => $refreshToken,
                 'user' => [
-                    'id' => $user->getId(),
+                    'id' => $user->getPublicId(),
                     'email' => $user->getEmail(),
                     'name' => $user->getName(),
                     'language_id' => $userLanguageInfo['id'],
@@ -214,7 +214,7 @@ class AuthController extends AbstractController
                 'access_token' => $token,
                 'refresh_token' => $refreshToken,
                 'user' => [
-                    'id' => $user->getId(),
+                    'id' => $user->getPublicId(),
                     'email' => $user->getEmail(),
                     'name' => $user->getName(),
                     'language_id' => $userLanguageInfo['id'],

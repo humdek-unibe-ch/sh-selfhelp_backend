@@ -10,8 +10,10 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Auth;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Entity\User;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Tests\Support\QaWebTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -47,6 +49,9 @@ final class UserDataControllerTest extends QaWebTestCase
         }
 
         self::assertSame(QaBaselineFixture::QA_ADMIN_EMAIL, $data['email']);
+        $admin = $this->service(EntityManagerInterface::class)->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
+        self::assertInstanceOf(User::class, $admin);
+        self::assertSame($admin->getPublicId(), $data['id'] ?? null);
         self::assertFalse($data['blocked'], 'qa.admin must not be blocked.');
         self::assertIsString($data['acl_version']);
         self::assertNotSame('', $data['acl_version'], 'acl_version must be a non-empty token.');
