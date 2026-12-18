@@ -270,6 +270,7 @@ class DataColumnAdminService
                     'locked' => true,
                     'standard' => true,
                     'isFile' => false,
+                    'valueType' => $fieldKey === 'entry_date' ? 'datetime' : 'text',
                 ];
             }
         }
@@ -279,16 +280,18 @@ class DataColumnAdminService
                 continue;
             }
             $fieldKey = $col->getFieldKey();
+            $isFile = $fieldKey !== null && (
+                $col->getValueTypeCode() === LookupService::DATA_COL_VALUE_TYPES_FILE
+                || $this->formFieldKeyResolver->isFileInput($tableName, $fieldKey)
+            );
             $result[] = [
                 'id' => $col->getId(),
                 'fieldKey' => $fieldKey,
                 'displayName' => $col->getDisplayName(),
                 'locked' => $col->isDisplayNameManual(),
                 'standard' => false,
-                'isFile' => $fieldKey !== null && (
-                    $col->getValueTypeCode() === LookupService::DATA_COL_VALUE_TYPES_FILE
-                    || $this->formFieldKeyResolver->isFileInput($tableName, $fieldKey)
-                ),
+                'isFile' => $isFile,
+                'valueType' => $isFile ? 'file' : $col->getValueTypeCode(),
             ] + ($marked ? ['deleted_at' => $this->deletedAtText($col->getDeletedAt())] : []);
         }
         return $result;
